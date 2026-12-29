@@ -12,7 +12,7 @@ YJOU    EQU 36                  ; haut du chariot
 YMAI    EQU 19                  ; haut des maisons
 PLEINE  EQU 8                   ; batterie pleine
 
-; un ennemi : état (0 mort, 1 attend, 2 en place, 3 attaque, 4 revient), sorte, place, place tracée (y nul : pas tracé), place dans le front, minuterie, cible, coups à prendre
+; un ennemi : état (0 mort, 1 attend, 2 en place, 3 attaque, 4 revient, 5 suit une trajectoire), sorte, place, place tracée (y nul : pas tracé), place dans le front, minuterie, cible, coups à prendre
 E_ETAT  EQU 0
 E_TYPE  EQU 1
 E_X     EQU 2
@@ -24,7 +24,11 @@ E_HY    EQU 7
 E_T     EQU 8
 E_CIB   EQU 9
 E_V     EQU 10
-E_L     EQU 11
+E_N     EQU 11                  ; trajectoire : pas restants, morceau en cours, miroir, état ensuite
+E_P     EQU 12
+E_M     EQU 14
+E_S     EQU 15
+E_L     EQU 16
 
 debut   JSR prepare
 
@@ -117,9 +121,13 @@ boucle  JSR trame
         TSTA
         LBEQ perdu
         LDA touche_j
-        BNE blesse
+        LBNE blesse
         LDA vivants
         LBNE boucle
+        LDA front
+        ANDA #3
+        CMPA #3
+        LBEQ prime
 
 ; front dissipé : 50 points par maison debout, et une maison rebâtie
         JSR compte_m
@@ -139,8 +147,61 @@ gagne_m LDA ,X+
         BRA gagne_s
 gagne_r INC -1,X
 gagne_s INC front
-        BNE nouveau
+        LBNE nouveau
         DEC front               ; reste à 255
+        LBRA nouveau
+
+; fin d'une accalmie : dix points de plus par cerf-volant touché, 500 pour un sans-faute
+prime   JSR silence
+        LDA #$22
+        STA taille
+        LDA #CYAN
+        STA couleur
+        LDX #t_prime
+        LDA #62
+        LDB #140
+        JSR texte
+        LDA #$11
+        STA taille
+        LDA abattus             ; en décimal codé
+        CMPA #10
+        BLO pri_u
+        ADDA #6
+pri_u   STA reste
+        LDX #reste
+        LDA #178
+        LDB #144
+        JSR deux
+        LDB abattus
+        BEQ pri_f
+pri_l   PSHS B
+        LDA #$10
+        JSR points
+        PULS B
+        DECB
+        BNE pri_l
+        LDA abattus
+        CMPA #NENN
+        BNE pri_f
+        LDX #t_sans
+        LDA #68
+        LDB #115
+        JSR texte
+        LDB #10
+pri_s   PSHS B
+        LDA #$50
+        JSR points
+        PULS B
+        DECB
+        BNE pri_s
+pri_f   JSR affiche
+        LDB #90
+pri_t   JSR trame
+        DECB
+        BNE pri_t
+        INC front
+        LBNE nouveau
+        DEC front
         LBRA nouveau
 
 blesse  CLR touche_j
@@ -248,7 +309,12 @@ commande LDA #$BF               ; ligne de P
 
 ; ---------- mise en place ----------
 ; remplit la table des ennemis avec la forme du front
-forme   LDA front
+forme   LDA front               ; un front sur quatre est une accalmie : les formes tournent sur les autres
+        LSRA
+        LSRA
+        STA reste
+        LDA front
+        SUBA reste
         ANDA #3
         ASLA
         LDX #formes
@@ -257,16 +323,18 @@ forme   LDA front
         CLRB
 forme_l LDA #1
         STA E_ETAT,Y
-        STB E_T,Y
         CLR E_OY,Y
+        BSR route
         LDA ,X+
         STA E_HX,Y
-        STA E_X,Y
         LDA ,X+
         STA E_HY,Y
-        STA E_Y,Y
+        LDA front
+        ANDA #3
+        CMPA #3
+        BEQ forme_3
         LDA ,X+
-        STA E_TYPE,Y
+forme_3 STA E_TYPE,Y            ; 3 : cerf-volant
         CMPA #2                 ; un cyclone encaisse deux tirs
         BEQ forme_2
         LDA #1
@@ -276,6 +344,7 @@ forme_2 STA E_V,Y
         CMPB #NENN
         BNE forme_l
         STB vivants
+        CLR abattus
         CLR balance
         CLR touche_j
         LDA #1
@@ -283,6 +352,54 @@ forme_2 STA E_V,Y
         LDA #117
         STA jx
         RTS
+
+; trajectoire d'arrivée de l'ennemi numéro B, par escadrilles de quatre
+route   PSHS B,X
+        ANDB #3                 ; cinq pas entre deux ennemis, cinquante entre deux escadrilles
+        LDA #5
+        MUL
+        STB E_T,Y
+        LDB ,S
+        LSRB
+        LSRB
+        PSHS B
+        LDA #50
+        MUL
+        ADDB E_T,Y
+        STB E_T,Y
+        LDB front
+        ANDB #3
+        ASLB
+        ASLB
+        ADDB ,S+
+        LDX #routes
+        ABX
+        LDB ,X
+        CLR E_M,Y
+        LSRB
+        BCC rou_1
+        INC E_M,Y
+rou_1   ASLB
+        ASLB
+        LDX #vols
+        ABX
+        LDD ,X                  ; départ
+        TST E_M,Y
+        BEQ rou_2
+        NEGA
+        ADDA #240
+rou_2   STD E_X,Y
+        LDD 2,X
+        STD E_P,Y
+        CLR E_N,Y
+        LDB front               ; ensuite : sa place, ou la sortie pour une accalmie
+        ANDB #3
+        LDA #4
+        CMPB #3
+        BNE rou_3
+        CLRA
+rou_3   STA E_S,Y
+        PULS B,X,PC
 
 ; après une vie perdue : ceux qui attaquaient reprennent leur place
 rappel  LDY #ennemis
@@ -319,7 +436,12 @@ ann_v   ADDA #'0
         LDA #CYAN
         STA couleur
         LDX #t_front
-        LDA #80
+        LDA front
+        ANDA #3
+        CMPA #3
+        BNE ann_x
+        LDX #t_calme
+ann_x   LDA #80
         LDB #130
         JSR texte
         LDA #$11
@@ -589,13 +711,25 @@ tirs_s  PULS B
         RTS
 
 ; l'ennemi Y disparaît : points, batterie, éclat
-tue     CLR E_ETAT,Y
+tue     LDA E_ETAT,Y
+        STA en_vol
+        CLR E_ETAT,Y
         DEC vivants
+        INC abattus
         LDB E_TYPE,Y
         LDX #valeurs
         LDA B,X
         JSR points
-        LDA batterie
+        LDB E_TYPE,Y            ; en vol : points doublés
+        CMPB #3
+        BEQ tue_v
+        LDA en_vol
+        CMPA #3
+        BLO tue_v
+        LDX #valeurs
+        LDA B,X
+        JSR points
+tue_v   LDA batterie
         CMPA #PLEINE
         BHS tue_b
         INC batterie
@@ -679,15 +813,7 @@ rang_0  LDA tic
         LDB #4
 rang_l  PSHS B
         LDA E_ETAT,Y
-        CMPA #1
-        BNE rang_2
-        TST E_T,Y               ; attend son tour de paraître
-        BEQ rang_p
-        DEC E_T,Y
-        BRA rang_s
-rang_p  LDA #2
-        STA E_ETAT,Y
-rang_2  CMPA #2
+        CMPA #2
         BNE rang_s
         LDA E_HX,Y
         ADDA balance
@@ -700,44 +826,113 @@ rang_s  PULS B
         BNE rang_l
         RTS
 
-; ceux qui attaquent ou reviennent : à chaque image
+; ceux qui volent : une image sur deux, par moitiés, ce qui en permet le double
 piques  CLR npique
+        CLR arrivent
         LDY #ennemis
         LDB #NENN
 piq_l   PSHS B
         LDA E_ETAT,Y
-        CMPA #3
-        BLO piq_s
-        BHI piq_4
+        BEQ piq_s
+        CMPA #2
+        BEQ piq_s
+        CMPA #1
+        BEQ piq_a
         INC npique
-        INC E_T,Y
+        CMPA #5
+        BNE piq_p
+        LDA E_S,Y
+        CMPA #3
+        BEQ piq_p
+piq_a   INC arrivent
+piq_p   LDA tic
+        EORA ,S
+        ANDA #1
+        BNE piq_s
+        BSR pas
+piq_s   PULS B
+        LEAY E_L,Y
+        DECB
+        BNE piq_l
+        RTS
+
+; un pas de l'ennemi Y
+pas     LDA E_ETAT,Y
+        CMPA #1
+        BNE pas_4
+        LDA E_T,Y               ; attend son tour
+        BEQ pas_d
+        DEC E_T,Y
+        RTS
+pas_d   LDA #5
+        STA E_ETAT,Y
+        RTS
+pas_4   CMPA #4
+        BNE pas_5
+        BSR retour
+        LDA E_ETAT,Y
+        CMPA #4
+        BNE pas_t
+        BSR retour
+pas_t   JMP trace_e
+pas_5   CMPA #5
+        BNE pas_3
+        JSR suit
+        LDA E_ETAT,Y
+        BNE pas_t
+        RTS
+pas_3   INC E_T,Y
         LDB E_TYPE,Y
         ASLB
         LDX #allures
         JSR [B,X]
         LDA E_ETAT,Y
         CMPA #3
-        BNE piq_s
-        JSR trace_e
+        BNE pas_r
+        LDA E_T,Y               ; chacun lâche une goutte en plongeant
+        CMPA #3
+        BNE pas_c
+        JSR pleut
+pas_c   JSR trace_e
         LDA E_Y,Y               ; contre le chariot ?
         CMPA #YJOU+11
-        BHI piq_s
+        BHI pas_r
         LDA E_X,Y
         SUBA jx
-        BHS piq_c
+        BHS pas_b
         NEGA
-piq_c   CMPA #12
-        BHS piq_s
+pas_b   CMPA #12
+        BHS pas_r
         INC touche_j
-        BRA piq_s
-piq_4   INC npique
-        BSR retour
-        JSR trace_e
-piq_s   PULS B
-        LEAY E_L,Y
-        DECB
-        BNE piq_l
-        RTS
+pas_r   RTS
+
+; un pas de trajectoire ; au bout, l'état E_S, ou la sortie s'il est nul
+suit    LDX E_P,Y
+        LDA E_N,Y
+        BNE sui_1
+        LDA ,X
+        BEQ sui_f
+        STA E_N,Y
+sui_1   LDA 1,X
+        TST E_M,Y
+        BEQ sui_2
+        NEGA
+sui_2   ADDA E_X,Y
+        STA E_X,Y
+        LDA 2,X
+        ADDA E_Y,Y
+        STA E_Y,Y
+        DEC E_N,Y
+        BNE sui_r
+        LEAX 3,X
+        STX E_P,Y
+sui_r   RTS
+sui_f   CLR E_T,Y
+        LDA E_S,Y
+        STA E_ETAT,Y
+        BNE sui_r
+        DEC vivants
+        JMP efface_e
 
 ; retour vers la place dans le front, par pas de deux
 retour  LDA E_HX,Y
@@ -778,9 +973,11 @@ vers_o  CLR ,S
 v_grelon LDA E_CIB,Y
         LDB E_X,Y
         BSR vers
+        LDA E_CIB,Y
+        BSR vers
         STB E_X,Y
         LDA E_Y,Y
-        SUBA #3
+        SUBA #6
         STA E_Y,Y
         CMPA #YMAI+13
         BHS ret_r
@@ -815,12 +1012,16 @@ gre_s   LEAX 1,X
 ; nuage : descend au-dessus du chariot et pleut
 v_nuage LDA jx
         LDB E_X,Y
-        BSR vers
+        JSR vers
+        LDA jx
+        JSR vers
         STB E_X,Y
-        DEC E_Y,Y
+        LDA E_Y,Y
+        SUBA #2
+        STA E_Y,Y
         LDA E_T,Y
-        ANDA #31
-        CMPA #20
+        ANDA #15
+        CMPA #10
         BNE nua_1
         JSR pleut
 nua_1   LDA E_Y,Y
@@ -831,20 +1032,20 @@ nua_r   RTS
 
 ; cyclone : descend en larges lacets
 v_cyclone LDA E_T,Y
-        BITA #16
+        BITA #8
         BNE cyc_g
         LDA E_X,Y
-        CMPA #236
+        CMPA #234
         BHS cyc_d
-        ADDA #3
+        ADDA #6
         BRA cyc_x
 cyc_g   LDA E_X,Y
-        CMPA #4
+        CMPA #6
         BLO cyc_d
-        SUBA #3
+        SUBA #6
 cyc_x   STA E_X,Y
 cyc_d   LDA E_Y,Y
-        SUBA #2
+        SUBA #4
         STA E_Y,Y
         CMPA #YMAI+13
         BHS nua_r
@@ -855,15 +1056,17 @@ cyc_d   LDA E_Y,Y
         RTS
 
 ; ---------- qui attaque, et quand ----------
-attaque DEC delai_g             ; une goutte tombe du front
+attaque LDA arrivent            ; pas avant que tous soient en place
+        BNE att_r
+        DEC delai_g             ; une goutte tombe du front
         BNE att_a
         JSR alea
         ANDA #31
         ADDA #40
         STA delai_g
-        BSR choisit
+        LBSR choisit
         BEQ att_a
-        BSR pleut
+        LBSR pleut
 att_a   DEC delai
         BNE att_r
         LDA front               ; de plus en plus vite
@@ -877,12 +1080,44 @@ att_b   LDB #7
         SUBA reste
         STA delai
         LDA npique
-        CMPA #2                 ; deux à la fois : au-delà, l'image ne suivrait plus
+        CMPA #2
         BHS att_r
         BSR choisit
         BEQ att_r
-        INC E_ETAT,Y
-        CLR E_T,Y
+        LDB #1                  ; seul au premier front, puis à deux ; un cyclone emmène un voisin de plus
+        LDA front
+        BEQ att_e
+        INCB
+att_e   LDA E_TYPE,Y
+        CMPA #2
+        BNE att_f
+        INCB
+att_f   STB escorte
+att_g   LDA E_ETAT,Y
+        CMPA #2
+        BNE att_h
+        BSR lance
+att_h   LEAY E_L,Y
+        CMPY #ennemis+NENN*E_L
+        BHS att_r
+        DEC escorte
+        BNE att_g
+att_r   RTS
+
+; l'ennemi Y décroche : il vire vers le milieu, puis plonge
+lance   LDA #5
+        STA E_ETAT,Y
+        LDA #3
+        STA E_S,Y
+        CLR E_N,Y
+        LDX #virage
+        STX E_P,Y
+        CLR E_M,Y
+        LDA E_X,Y
+        CMPA #120
+        BLO lan_1
+        INC E_M,Y
+lan_1   CLR E_T,Y
         JSR alea                ; un grêlon vise une maison
         ANDA #7
         CMPA #NMAI
@@ -891,7 +1126,7 @@ att_b   LDB #7
 att_c   LDX #placem
         LDA A,X
         STA E_CIB,Y
-att_r   RTS
+        RTS
 
 ; un ennemi en place, au hasard, dans Y ; BEQ ensuite : aucun
 choisit JSR alea
@@ -1253,10 +1488,29 @@ chant   FCB LA3,0,RE4,0,0,MI4,FA4,0
         FCB DO4,0,0,LA3,0,DO4,FA4,0
         FCB SIB3,0,RE4,0,SOL4,FA4,RE4,0
         FCB MI4,0,DOD4,0,LA3,0,0,0
-dessins FDB grelon,nuage,cyclone
-effaces FDB grelon_e,nuage_e,cyclone_e
-allures FDB v_grelon,v_nuage,v_cyclone
-valeurs FCB $10,$20,$50
+dessins FDB grelon,nuage,cyclone,cerf
+effaces FDB grelon_e,nuage_e,cyclone_e,cerf_e
+allures FDB v_grelon,v_nuage,v_cyclone,v_nuage
+valeurs FCB $10,$20,$50,$10
+; trajectoires : x et y de départ, puis morceaux ; un morceau : nombre de pas, dx, dy ; zéro termine
+vols    FCB 0,90
+        FDB vol_a
+        FCB 40,236
+        FDB vol_b
+        FCB 0,100
+        FDB vol_c
+        FCB 60,236
+        FDB vol_d
+vol_a   FCB 12,5,1,8,4,4,6,0,5,6,-4,3,6,-4,-3,5,0,-5,6,4,-3,8,5,3,0
+vol_b   FCB 12,0,-5,10,4,-4,10,5,0,6,4,4,0
+vol_c   FCB 12,5,2,8,4,5,8,5,0,8,4,-5,15,5,3,0
+vol_d   FCB 16,0,-5,8,4,-4,10,5,0,8,4,4,16,3,5,0
+virage  FCB 3,2,3,3,4,0,3,4,-3,3,1,-5,0
+; par front, une par escadrille : deux fois la trajectoire, plus un pour le miroir
+routes  FCB 0,1,2,3
+        FCB 2,1,3,0
+        FCB 1,1,2,2
+        FCB 4,5,6,7
 placem  FCB 20,70,120,170,220
 formes  FDB f_coin,f_anneau,f_cellules,f_averse
 ; x, y du haut, sorte
@@ -1273,6 +1527,9 @@ air     FDB 332,279,249,186,209,166,0
 t_titre FCC "TOURMENTE",0
 t_perdu FCC "LE VILLAGE PLIE",0
 t_front FCC "FRONT 00",0
+t_calme FCC "ACCALMIE",0
+t_prime FCC "TOUCHES :",0
+t_sans  FCC "SANS FAUTE : 500 !",0
 t_haut  FCC "SCORE        RECORD       VIES",0
 t_1     FCC "L'ORAGE EST VIVANT. LE VILLAGE, NON.",0
 t_g     FCC "GRELON   10  VISE LE VILLAGE",0
@@ -1325,6 +1582,10 @@ sens    RMB 1
 delai   RMB 1
 delai_g RMB 1
 npique  RMB 1
+arrivent RMB 1
+escorte RMB 1
+abattus RMB 1
+en_vol  RMB 1
 reste   RMB 1
 change  RMB 1
 taille  RMB 1

@@ -2,9 +2,9 @@
 
 Jeu de tir original pour le Squale d'Apollo 7 (6809, 1984). Un chariot paratonnerre défend cinq maisons contre un orage vivant.
 
-![Le titre et la pause](docs/ecrans.png)
+![Une escadrille arrive ; une accalmie](docs/ecrans.png)
 
-**Version 0.2.0.** Essayé dans l'émulateur Phosquale, **jamais sur un vrai Squale**.
+**Version 0.3.0.** Essayé dans l'émulateur Phosquale, **jamais sur un vrai Squale**.
 
 ⚠️ Avertissement : ce programme est un programme généré par Claude Code sous la supervision d'un être humain : il a été utilisé pour améliorer, développer, rendre compatible ou traduire ce logiciel.
 
@@ -32,8 +32,10 @@ Flèches gauche et droite : rouler. Espace : tirer. Flèche haut, batterie plein
 | Cyclone | 50 | descend en lacets ; deux tirs pour l'abattre |
 
 - Chaque ennemi abattu charge la batterie d'un cran ; à huit, la foudre vide toute une colonne.
+- Les ennemis arrivent en vol, par escadrilles de quatre, puis décrochent du front en virant, seuls ou à plusieurs. Abattus en vol, ils rapportent le double.
+- Un front sur quatre est une accalmie : seize cerfs-volants inoffensifs traversent le ciel. Dix points chacun, dix de plus à la fin, 500 pour un sans-faute.
 - Une goutte ou un choc coûte une vie. La partie finit sans vie ou sans maison.
-- Front dissipé : 50 points par maison debout, et une maison rebâtie. Quatre formes de front se suivent, de plus en plus vite.
+- Front dissipé : 50 points par maison debout, et une maison rebâtie. Quatre formes de front tournent, de plus en plus vite.
 - Le record est perdu à l'extinction.
 
 ## Documentation

@@ -22,6 +22,14 @@ Construction sans avertissement, `make tests` réussi, documentation et journal 
 | US-07 Pause et abandon au clavier | fait |
 | US-08 Musique de titre | fait, composition originale |
 
+## Sprint 3, version 0.3.0 (2026-12-29) : terminé
+
+| Histoire | État |
+|---|---|
+| US-11 Les ennemis arrivent en vol, par escadrilles | fait |
+| US-12 Ils décrochent en virant, seuls ou à plusieurs, et valent double en vol | fait |
+| US-13 Je joue une manche bonus tous les quatre fronts | fait |
+
 ## À faire
 
 | Histoire |
