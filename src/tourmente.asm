@@ -60,13 +60,16 @@ titre_d LDX #grelon
         JSR sprite
         LDX #record             ; le record
         LDA #126
-        LDB #30
+        LDB #16
         JSR nombre
+        JSR mus_deb
 titre_l JSR trame               ; attend que le tir soit relâché, puis appuyé
+        JSR musique
         JSR touches
         BITA #T_TIR
         BNE titre_l
 titre_a JSR trame
+        JSR musique
         INC hasard
         JSR touches
         BITA #T_TIR
@@ -78,7 +81,6 @@ partie  CLR score
         CLR score+2
         CLR front
         CLR batterie
-        CLR fini
         LDA #3
         STA vies
         LDA #1
@@ -108,15 +110,16 @@ boucle  JSR trame
         JSR eclair_f
         JSR affiche
         JSR bruits
-        LDA fini
-        BNE boucle
+        JSR commande
+        TSTA
+        LBNE pause
         JSR compte_m            ; plus de maison : perdu
         TSTA
         LBEQ perdu
         LDA touche_j
         BNE blesse
         LDA vivants
-        BNE boucle
+        LBNE boucle
 
 ; front dissipé : 50 points par maison debout, et une maison rebâtie
         JSR compte_m
@@ -161,21 +164,8 @@ blesse1 JSR trame
 
 perdu   JSR affiche
         JSR silence
-        LDX #score              ; un nouveau record ?
-        LDU #record
-        LDB #3
-perdu_c LDA ,X+
-        CMPA ,U+
-        BHI perdu_r
-        BLO perdu_t
-        DECB
-        BNE perdu_c
-        BRA perdu_t
-perdu_r LDD score
-        STD record
-        LDA score+2
-        STA record+2
-perdu_t LDA #$22
+        JSR garde
+        LDA #$22
         STA taille
         LDA #ROUGE
         STA couleur
@@ -190,6 +180,71 @@ perdu_p JSR trame
         DECB
         BNE perdu_p
         LBRA titre
+
+; garde le score s'il bat le record
+garde   LDX #score
+        LDU #record
+        LDB #3
+garde_c LDA ,X+
+        CMPA ,U+
+        BHI garde_r
+        BLO garde_f
+        DECB
+        BNE garde_c
+garde_f RTS
+garde_r LDD score
+        STD record
+        LDA score+2
+        STA record+2
+        RTS
+
+; ---------- pause et abandon ----------
+; P ou Échap arrête le jeu ; ensuite P reprend, Échap abandonne. Le message tient entre le score et le front : rien n'y passe.
+pause   JSR silence
+        LDA #JAUNE
+        BSR pau_m
+        BSR lache
+pau_l   JSR trame
+        BSR commande
+        TSTA
+        BEQ pau_l
+        BITA #2
+        BNE abandon
+        BSR lache
+        LDA #NOIR
+        BSR pau_m
+        LDD #$072A              ; de nouveau, voie B en bruit
+        JSR son
+        LBRA boucle
+abandon BSR lache
+        BSR garde
+        LBRA titre
+pau_m   STA couleur
+        LDX #t_pause
+        LDA #17
+        LDB #238
+        JMP texte
+; attend que P et Échap soient relâchées
+lache   JSR trame
+        BSR commande
+        TSTA
+        BNE lache
+        RTS
+; dans A : 1 pour P, 2 pour Échap
+commande LDA #$BF               ; ligne de P
+        STA CLAVA
+        LDB CLAVB
+        COMB
+        ANDB #1
+        LDA #$FD                ; ligne d'Échap
+        STA CLAVA
+        LDA CLAVB
+        COMA
+        ANDA #4
+        LSRA
+        PSHS B
+        ORA ,S+
+        RTS
 
 ; ---------- mise en place ----------
 ; remplit la table des ennemis avec la forme du front
@@ -1069,7 +1124,135 @@ bru_z   LDA #9
         LDB s_bruit
         JMP son
 
+; ---------- musique du titre ----------
+; huit mesures de huit croches, en boucle : chant sur la voie A, arpège sur la B, basse sur la C ; à appeler à chaque image
+mus_deb CLR mus_n
+        LDA #1
+        STA mus_t
+        RTS
+musique DEC mus_t
+        BNE mus_e
+        LDA #9                  ; une croche : neuf images
+        STA mus_t
+        LDB mus_n
+        LDX #chant
+        ABX
+        LDB ,X                  ; note nulle : la précédente s'éteint
+        BEQ mus_h
+        LDX #hauteurs
+        ABX
+        LDX ,X
+        CLRA
+        BSR voix
+        LDA #13
+        STA mus_v
+mus_h   LDB mus_n               ; l'accord de la mesure
+        LSRB
+        LSRB
+        LSRB
+        LDA #5
+        MUL
+        LDU #accords
+        LEAU D,U
+        LDB mus_n
+        ANDB #7
+        LDX #dessin_a
+        ABX
+        LDB ,X
+        LDB B,U
+        LDX #hauteurs
+        ABX
+        LDX ,X
+        LDA #2
+        BSR voix
+        LDA #8
+        STA mus_v+1
+        LDB mus_n               ; basse : un temps sur deux
+        BITB #1
+        BNE mus_s
+        LSRB
+        ANDB #1
+        LDB B,U
+        LDX #hauteurs
+        ABX
+        LDX ,X
+        LDA #4
+        BSR voix
+        LDA #11
+        STA mus_v+2
+mus_s   LDA mus_n
+        INCA
+        ANDA #63
+        STA mus_n
+mus_e   LDX #mus_v              ; volumes, puis extinction d'un cran toutes les deux images
+        LDA #8
+mus_l   LDB ,X
+        JSR son
+        LDB mus_t
+        BITB #1
+        BEQ mus_g
+        TST ,X
+        BEQ mus_g
+        DEC ,X
+mus_g   LEAX 1,X
+        INCA
+        CMPA #11
+        BNE mus_l
+        RTS
+; période X sur la voie dont le premier registre est A
+voix    PSHS X
+        LDB 1,S
+        JSR son
+        INCA
+        LDB ,S
+        JSR son
+        PULS X,PC
+
 ; ---------- données ----------
+; périodes ; chaque nom est la place dans la table
+hauteurs FDB 0,1253,1116,994,939,836,745,664,626,558,497,469,418,395,372,332,313,249,235,209,197,186,166,157,140
+FA1     EQU 2
+SOL1    EQU 4
+LA1     EQU 6
+SIB1    EQU 8
+DO2     EQU 10
+RE2     EQU 12
+MI2     EQU 14
+FA2     EQU 16
+SOL2    EQU 18
+LA2     EQU 20
+SIB2    EQU 22
+DO3     EQU 24
+DOD3    EQU 26
+RE3     EQU 28
+MI3     EQU 30
+FA3     EQU 32
+LA3     EQU 34
+SIB3    EQU 36
+DO4     EQU 38
+DOD4    EQU 40
+RE4     EQU 42
+MI4     EQU 44
+FA4     EQU 46
+SOL4    EQU 48
+; basse, quinte, puis les trois notes de l'arpège
+accords FCB RE2,LA2,RE3,FA3,LA3
+        FCB SIB1,FA2,SIB2,RE3,FA3
+        FCB SOL1,RE2,SOL2,SIB2,RE3
+        FCB LA1,MI2,LA2,DOD3,MI3
+        FCB RE2,LA2,RE3,FA3,LA3
+        FCB FA1,DO2,LA2,DO3,FA3
+        FCB SOL1,RE2,SOL2,SIB2,RE3
+        FCB LA1,MI2,LA2,DOD3,MI3
+dessin_a FCB 2,3,4,3,2,4,3,4
+chant   FCB LA3,0,RE4,0,0,MI4,FA4,0
+        FCB RE4,0,0,SIB3,0,DO4,RE4,0
+        FCB SOL4,0,FA4,0,RE4,0,SIB3,0
+        FCB DOD4,0,0,MI4,0,0,LA3,0
+        FCB FA4,0,MI4,0,RE4,0,LA3,0
+        FCB DO4,0,0,LA3,0,DO4,FA4,0
+        FCB SIB3,0,RE4,0,SOL4,FA4,RE4,0
+        FCB MI4,0,DOD4,0,LA3,0,0,0
 dessins FDB grelon,nuage,cyclone
 effaces FDB grelon_e,nuage_e,cyclone_e
 allures FDB v_grelon,v_nuage,v_cyclone
@@ -1097,6 +1280,8 @@ t_n     FCC "NUAGE    20  PLEUT SUR VOUS",0
 t_c     FCC "CYCLONE  50  DEUX TIRS",0
 t_k     FCC "FLECHES : ROULER    ESPACE : TIRER",0
 t_b     FCC "BATTERIE PLEINE, FLECHE HAUT : FOUDRE",0
+t_p     FCC "P : PAUSE    ECHAP : ABANDONNER",0
+t_pause FCC "PAUSE   P : REPRENDRE   ECHAP : FINIR",0
 t_s     FCC "TIREZ POUR COMMENCER",0
 t_r     FCC "RECORD",0
 aide    FCB CYAN,20,180
@@ -1111,19 +1296,23 @@ aide    FCB CYAN,20,180
         FDB t_k
         FCB VERT,17,64
         FDB t_b
-        FCB JAUNE,68,46
+        FCB VERT,29,50
+        FDB t_p
+        FCB JAUNE,68,32
         FDB t_s
-        FCB BLANC,84,30
+        FCB BLANC,84,16
         FDB t_r
         FCB 0
 
 record  FCB 0,$10,0
 hasard  FCB 73
 vies    RMB 1
+mus_n   RMB 1                   ; croche, 0 à 63
+mus_t   RMB 1                   ; images avant la suivante
+mus_v   RMB 3                   ; volumes
 score   RMB 3
 front   RMB 1
 batterie RMB 1
-fini    RMB 1
 maisons RMB NMAI
 vivants RMB 1
 touche_j RMB 1

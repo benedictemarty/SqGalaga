@@ -15,11 +15,16 @@ Construction sans avertissement, `make tests` réussi, documentation et journal 
 | US-05 Les fronts se suivent, de plus en plus vite | fait |
 | US-06 Je charge le jeu par cartouche ou par cassette | fait |
 
+## Sprint 2, version 0.2.0 (2026-12-29) : terminé
+
+| Histoire | État |
+|---|---|
+| US-07 Pause et abandon au clavier | fait |
+| US-08 Musique de titre | fait, composition originale |
+
 ## À faire
 
 | Histoire |
 |---|
-| US-07 Pause et abandon au clavier |
-| US-08 Musique de titre |
 | US-09 Version sur disquette |
 | US-10 Essai sur un vrai Squale |

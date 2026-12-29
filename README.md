@@ -2,26 +2,28 @@
 
 Jeu de tir original pour le Squale d'Apollo 7 (6809, 1984). Un chariot paratonnerre défend cinq maisons contre un orage vivant.
 
-![Le titre et une partie](docs/ecrans.png)
+![Le titre et la pause](docs/ecrans.png)
 
-**Version 0.1.0.** Essayé dans l'émulateur Phosquale, **jamais sur un vrai Squale**.
+**Version 0.2.0.** Essayé dans l'émulateur Phosquale, **jamais sur un vrai Squale**.
 
 ⚠️ Avertissement : ce programme est un programme généré par Claude Code sous la supervision d'un être humain : il a été utilisé pour améliorer, développer, rendre compatible ou traduire ce logiciel.
 
 ## Construire et lancer
 
-Il faut `gcc`, `make` et le dossier [Phosquale](https://github.com/benedictemarty/Phosquale), construit, à côté de celui-ci (sinon `make PHOSQUALE=chemin`).
+Il faut `gcc`, `make` et le dossier [Phosquale](https://github.com/benedictemarty/Phosquale), construit, à côté de celui-ci (sinon `make PHOSQUALE=chemin`). Un clone nommé `Phosquale-tourmente` au même endroit est pris en premier.
 
 ```bash
 make                # build/tourmente.rom (cartouche) et build/tourmente.wav (cassette)
 make run            # par la cartouche
 make run-cassette   # par la cassette
-make tests
+make -j3 tests
 ```
 
 ## Jouer
 
 Flèches gauche et droite : rouler. Espace : tirer. Flèche haut, batterie pleine : foudre. La manette 1 marche aussi.
+
+**P** : pause, puis P reprend. **Échap** : pause aussi, puis Échap abandonne et revient au titre ; un record est gardé.
 
 | Ennemi | Points | Attaque |
 |---|---|---|

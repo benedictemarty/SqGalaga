@@ -1,11 +1,11 @@
 /* SPDX-License-Identifier: EUPL-1.2 */
-/* Tourmente sur la machine entière : test_tourmente CARTOUCHE SYMBOLES CASSETTE. Règles, écran, cadence, joueur automatique. */
+/* Tourmente sur la machine entière : test_tourmente CARTOUCHE SYMBOLES CASSETTE PARTIE, PARTIE valant regles, joueur ou cassette. Règles, écran, cadence, joueur automatique. */
 #include "check.h"
 #include "squale.h"
 #include <stdlib.h>
 #include <string.h>
 
-enum { GAUCHE = 1, DROITE = 2, TIR = 4, HAUT = 8, NENN = 16, TAILLE = 11 };
+enum { GAUCHE = 1, DROITE = 2, TIR = 4, HAUT = 8, PAUSE = 16, ECHAP = 32, NENN = 16, TAILLE = 11 };
 static squale_t *m;
 static struct { char nom[32]; unsigned v; } s[1024];
 static int ns;
@@ -24,7 +24,7 @@ static int maisons(void) { int n = 0; for (int i = 0; i < 5; i++) n += m->ram[S(
 static int compte(int c, int y0, int y1) { int n = 0; for (int y = y0; y < y1; y++) for (int x = 0; x < 256; x++) n += (m->gdp.vram[(255 - y) << 8 | x] & 15) == c; return n; }
 static void images(int n, int t)
 {
-    key_set(m, 5, 7, t & GAUCHE); key_set(m, 6, 7, t & DROITE); key_set(m, 4, 4, t & TIR); key_set(m, 0, 7, t & HAUT);
+    key_set(m, 5, 7, t & GAUCHE); key_set(m, 6, 7, t & DROITE); key_set(m, 4, 4, t & TIR); key_set(m, 0, 7, t & HAUT); key_set(m, 0, 6, t & PAUSE); key_set(m, 2, 1, t & ECHAP);
     while (n--) { squale_frame(m); m->audio_len = 0; }
 }
 /* du titre au front qui commence, prêt à jouer */
@@ -38,18 +38,26 @@ static void demarre(const char *cart) { squale_reset(m); CHECK(squale_load_cart(
 static void calme(void) { met("delai", 255); met("delai_g", 255); }
 static void copie(const char *n) { CHECK(squale_screenshot(m, n)); }
 
-int main(int c, char **v)
+static void regles(char **v)
 {
-    if (c < 4) return 2;
-    FILE *f = fopen(v[2], "r");
-    if (!f) return 2;
-    for (; ns < 1024 && fscanf(f, "%31s %x", s[ns].nom, &s[ns].v) == 2; ns++) {}
-    fclose(f);
-    m = calloc(1, sizeof *m); squale_init(m); squale_open_rom(m);
-
     demarre(v[1]);
     CHECK(compte(1, 200, 235) > 300);                       /* le titre */
     copie("build/titre.ppm");
+
+    /* musique : soixante-quatre croches de neuf images, en boucle, trois voies justes */
+    static const int accord[8][2] = {{745, 497}, {939, 626}, {1116, 745}, {994, 664}, {745, 497}, {1253, 836}, {1116, 745}, {994, 664}};
+    int vues[64] = {0}, n0 = o("mus_n"), changes = 0, fort = 0;
+    for (int i = 0; i < 64 * 9; i++) {
+        int n = o("mus_n"); images(1, 0);
+        const uint8_t *a = m->ay.reg;
+        if (o("mus_n") == n) continue;
+        CHECK_EQ(o("mus_n"), (n + 1) & 63); changes++; vues[n] = 1;
+        if (!(n & 1)) CHECK_EQ(a[4] | (a[5] & 15) << 8, accord[n >> 3][n >> 1 & 1]);
+        CHECK((a[2] | (a[3] & 15) << 8) >= 249); fort += (a[8] & 15) > 8;
+        CHECK_EQ(a[7] & 0x3F, 0x38);
+    }
+    CHECK_EQ(changes, 64); CHECK_EQ(o("mus_n"), n0); CHECK(fort > 20);
+    for (int i = 0; i < 64; i++) CHECK(vues[i]);
     commence(); calme();
     copie("build/jeu.ppm");
     CHECK_EQ(o("vies"), 3); CHECK_EQ(maisons(), 5); CHECK_EQ(score(), 0);
@@ -58,6 +66,21 @@ int main(int c, char **v)
     int x = o("jx"); images(10, DROITE); CHECK(o("jx") > x); images(120, DROITE); CHECK_EQ(o("jx"), 237);
     calme(); images(120, GAUCHE); CHECK_EQ(o("jx"), 3); calme();
     images(8, 0); CHECK_EQ(compte(5, 23, 37), 12 * 2 + 10 * 2 + 4);   /* le chariot ne laisse aucune trace */
+
+    /* manette 1 */
+    m->joy[0] = JOY_RIGHT; images(5, 0); CHECK(o("jx") > 3); m->joy[0] = JOY_LEFT; images(10, 0); CHECK_EQ(o("jx"), 3);
+    m->joy[0] = 0; images(2, 0); calme();
+
+    /* pause : tout s'arrête, sans son ; la reprise ne laisse pas de trace du message */
+    images(5, PAUSE); images(10, 0);
+    int tic = o("tic"); images(100, GAUCHE | DROITE | TIR);
+    CHECK_EQ(o("tic"), tic); CHECK(compte(1, 238, 246) > 100);
+    for (int i = 8; i < 11; i++) CHECK_EQ(m->ay.reg[i] & 15, 0);
+    copie("build/pause.ppm");
+    images(3, 0); images(5, PAUSE); CHECK_EQ(o("tic"), tic);    /* tant que P est tenue, rien ne repart */
+    images(20, 0); CHECK(o("tic") != tic); CHECK_EQ(compte(7, 238, 246), 256 * 8); CHECK_EQ(m->ay.reg[7] & 0x3F, 0x2A);
+    images(5, ECHAP); images(10, 0); tic = o("tic"); images(30, 0); CHECK_EQ(o("tic"), tic);   /* Échap arrête aussi */
+    images(5, PAUSE); images(10, 0); CHECK(o("tic") != tic); calme();
 
     /* un tir abat un grêlon : 10 points, un cran de batterie */
     met("jx", env(0)[2]); images(3, TIR); images(40, 0);
@@ -93,6 +116,17 @@ int main(int c, char **v)
     memset(m->ram + S("maisons"), 0, 5); images(300, 0);
     CHECK_EQ(m->ram[S("record")], 1); CHECK(compte(1, 200, 235) > 300);
 
+    /* abandon : Échap deux fois ; le record est gardé, un score plus bas ne l'efface pas */
+    for (int k = 0; k < 2; k++) {
+        commence(); m->ram[S("score")] = k ? 1 : 2;
+        images(5, ECHAP); images(10, 0); images(5, ECHAP); images(60, 0);
+        CHECK_EQ(m->ram[S("record")], 2); CHECK(compte(1, 200, 235) > 300);
+        int n = o("mus_n"); images(20, 0); CHECK(o("mus_n") != n);
+    }
+}
+
+static void joueur(char **v)
+{
     /* un joueur automatique traverse les quatre fronts ; cadence mesurée */
     demarre(v[1]); commence();
     int fronts = 0, manquees = 0, total = 0, fs = 0, arret = 0;
@@ -113,12 +147,30 @@ int main(int c, char **v)
     }
     CHECK_EQ(fronts, 5); CHECK(manquees * 10 < total);
     printf("joueur automatique : %d points, %d images manquées pour %d pas de jeu\n", score(), manquees, total);
+}
 
+static void cassette(char **v)
+{
     /* par la cassette */
     squale_reset(m); squale_remove_cart(m); CHECK(squale_load_tape(m, v[3])); images(150, 0); squale_type(m, "e");
     int vu = 0;
     for (int i = 0; i < 20000 && !vu; i++) { images(1, 0); vu = i % 50 == 0 && compte(1, 200, 235) > 300; }
     CHECK(vu);
+}
+
+int main(int c, char **v)
+{
+    if (c < 5) return 2;
+    FILE *f = fopen(v[2], "r");
+    if (!f) return 2;
+    for (; ns < 1024 && fscanf(f, "%31s %x", s[ns].nom, &s[ns].v) == 2; ns++) {}
+    fclose(f);
+    m = calloc(1, sizeof *m); squale_init(m); squale_open_rom(m);
+
+    if (!strcmp(v[4], "regles")) regles(v);
+    else if (!strcmp(v[4], "joueur")) joueur(v);
+    else if (!strcmp(v[4], "cassette")) cassette(v);
+    else return 2;
     squale_free(m); free(m);
-    return done("tourmente");
+    return done(v[4]);
 }
