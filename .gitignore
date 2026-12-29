@@ -1,0 +1,6 @@
+build/
+# tenus en local uniquement
+CHANGELOG.md
+ROADMAP.md
+changelog.md
+roadmap.md

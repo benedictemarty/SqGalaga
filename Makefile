@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: EUPL-1.2
+# make | make run | make run-cassette | make tests | make clean
+PHOSQUALE ?= ../Phosquale
+CC ?= cc
+CFLAGS ?= -O2 -g
+override CFLAGS += -std=c11 -D_DEFAULT_SOURCE -Wall -Wextra -I$(PHOSQUALE)/include -MMD -MP
+B := build
+# coeur de l'émulateur, compilé ici
+COEUR := systeme machine bootrom cpu/m6809 video/ef9365 audio/ay8910 io/pia6821 io/keyboard io/acia6850 storage/tape storage/disk storage/state io/modem io/printer io/png io/wd1770 debug/disasm debug/debug config ui/menu
+COEURO := $(COEUR:%=$(B)/phosquale/%.o) $(B)/phosquale/moniteur.o
+LIBS := $(B)/depart.inc $(B)/sprites.inc $(B)/outils.inc
+
+.PHONY: all run run-cassette tests clean
+all: $(B)/tourmente.rom $(B)/tourmente.wav
+$(B)/%.inc: $(PHOSQUALE)/exemples/%.inc
+	@mkdir -p $(B)
+	cp $< $@
+$(B)/asmram: $(PHOSQUALE)/tools/asmram.c $(PHOSQUALE)/tools/asm6809.c
+	@mkdir -p $(B)
+	$(CC) -O2 -w -o $@ $<
+$(B)/sprites: $(PHOSQUALE)/tools/sprites.c
+	@mkdir -p $(B)
+	$(CC) -O2 -w -o $@ $< -lm
+$(B)/cassette: $(PHOSQUALE)/tools/cassette.c $(PHOSQUALE)/src/storage/tape.c
+	@mkdir -p $(B)
+	$(CC) $(CFLAGS) -o $@ $^ -lm
+$(B)/tourmente.inc: src/tourmente.txt $(B)/sprites
+	$(B)/sprites $< $@
+$(B)/tourmente.rom: src/tourmente.asm $(B)/tourmente.inc $(LIBS) $(B)/asmram
+	$(B)/asmram $< $(B)/tourmente.bin -r C100 DFFF -z tourmente C100 DFFF -s $(B)/tourmente.sym -L $(B)/tourmente.lst
+	head -c $$(( 0x$$(awk '$$1 == "fin" { print $$2 }' $(B)/tourmente.sym) - 0xC100 )) $(B)/tourmente.bin > $@
+$(B)/tourmente.wav: $(B)/tourmente.rom $(B)/cassette
+	$(B)/cassette creer $@ -l $$(awk '$$1 == "debut" { print $$2 }' $(B)/tourmente.sym) $<@C100
+
+run: $(B)/tourmente.rom
+	$(PHOSQUALE)/phosquale --rom libre -c $< $(ARGS)
+run-cassette: $(B)/tourmente.wav
+	$(PHOSQUALE)/phosquale --rom libre -t $< --turbo-tape --type-keys e $(ARGS)
+
+$(PHOSQUALE)/build/moniteur.c:
+	$(MAKE) -C $(PHOSQUALE) build/moniteur.c
+$(B)/phosquale/moniteur.o: $(PHOSQUALE)/build/moniteur.c
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) -c -o $@ $<
+$(B)/phosquale/%.o: $(PHOSQUALE)/src/%.c
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) -c -o $@ $<
+$(B)/test_tourmente: tests/test_tourmente.c $(COEURO)
+	$(CC) $(CFLAGS) -I$(PHOSQUALE)/tests -o $@ $^ -lm -lpthread
+tests: $(B)/test_tourmente all
+	$< $(B)/tourmente.rom $(B)/tourmente.sym $(B)/tourmente.wav
+clean:
+	rm -rf $(B)
+-include $(shell find $(B) -name '*.d' 2>/dev/null)

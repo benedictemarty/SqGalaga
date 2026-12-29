@@ -1,0 +1,43 @@
+# Tourmente
+
+Jeu de tir original pour le Squale d'Apollo 7 (6809, 1984). Un chariot paratonnerre défend cinq maisons contre un orage vivant.
+
+![Le titre et une partie](docs/ecrans.png)
+
+**Version 0.1.0.** Essayé dans l'émulateur Phosquale, **jamais sur un vrai Squale**.
+
+⚠️ Avertissement : ce programme est un programme généré par Claude Code sous la supervision d'un être humain : il a été utilisé pour améliorer, développer, rendre compatible ou traduire ce logiciel.
+
+## Construire et lancer
+
+Il faut `gcc`, `make` et le dossier [Phosquale](https://github.com/benedictemarty/Phosquale), construit, à côté de celui-ci (sinon `make PHOSQUALE=chemin`).
+
+```bash
+make                # build/tourmente.rom (cartouche) et build/tourmente.wav (cassette)
+make run            # par la cartouche
+make run-cassette   # par la cassette
+make tests
+```
+
+## Jouer
+
+Flèches gauche et droite : rouler. Espace : tirer. Flèche haut, batterie pleine : foudre. La manette 1 marche aussi.
+
+| Ennemi | Points | Attaque |
+|---|---|---|
+| Grêlon | 10 | tombe sur une maison et la détruit |
+| Nuage | 20 | descend et pleut sur le chariot |
+| Cyclone | 50 | descend en lacets ; deux tirs pour l'abattre |
+
+- Chaque ennemi abattu charge la batterie d'un cran ; à huit, la foudre vide toute une colonne.
+- Une goutte ou un choc coûte une vie. La partie finit sans vie ou sans maison.
+- Front dissipé : 50 points par maison debout, et une maison rebâtie. Quatre formes de front se suivent, de plus en plus vite.
+- Le record est perdu à l'extinction.
+
+## Documentation
+
+[Architecture](docs/ARCHITECTURE.md) · [Plan agile](docs/AGILE_PLAN.md) · [Décision : un jeu original](docs/adr/0001-jeu-original.md)
+
+## Licence
+
+EUPL-1.2, © bmarty. L'assembleur, les sous-programmes d'écran et le coeur d'émulation viennent de Phosquale ; ils sont lus dans son dossier.
