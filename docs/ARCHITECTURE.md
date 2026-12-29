@@ -10,10 +10,14 @@ L'EF9365 n'a ni sprite ni double image : tout est tracé en traits, dans les 17 
 
 - Le front se balance par quarts : quatre ennemis retracés par image.
 - Les ennemis en vol bougent une image sur deux, par moitiés. Les trajectoires sont des tables (`vols`, `virage`) de morceaux : nombre de pas, dx, dy ; `routes` les attribue aux escadrilles, avec miroir.
-- Le chariot, les tirs et les gouttes glissent : seuls les points qui changent sont tracés.
-- Le chariot est retracé en entier toutes les quatre images, ce qui bouche les trous laissés par les croisements.
+- Le fighter et les tirs glissent : seuls les points qui changent sont tracés.
+- Le fighter est retracé en entier toutes les quatre images, ce qui bouche les trous laissés par les croisements.
 
-Cadence mesurée dans l'émulateur avec un joueur automatique : 50 images manquées pour 2 194 pas de jeu, six ennemis en vol au plus.
+Cadence mesurée dans l'émulateur avec un joueur automatique : 20 images manquées pour 2 485 pas de jeu, sept ennemis en vol au plus.
+
+## Ennemis
+
+Trois types : abeille (plonge droit, 1 tir), papillon (suit le joueur, 1 tir), boss (lacets, 2 tirs). Le type 3 sert pour les défis (mêmes sprites que l'abeille, inoffensifs).
 
 ## Pause
 

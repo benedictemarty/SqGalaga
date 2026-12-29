@@ -1,10 +1,10 @@
-# Tourmente
+# SQ GALAGA
 
-Jeu de tir original pour le Squale d'Apollo 7 (6809, 1984). Un chariot paratonnerre défend cinq maisons contre un orage vivant.
+Clone de Galaga pour le Squale d'Apollo 7 (6809, 1984). Détruisez les escadrilles ennemies.
 
-![Une escadrille arrive ; une accalmie](docs/ecrans.png)
+![Une escadrille arrive ; un défi](docs/ecrans.png)
 
-**Version 0.3.0.** Essayé dans l'émulateur Phosquale, **jamais sur un vrai Squale**.
+**Version 0.4.0.** Essayé dans l'émulateur Phosquale, **jamais sur un vrai Squale**.
 
 ⚠️ Avertissement : ce programme est un programme généré par Claude Code sous la supervision d'un être humain : il a été utilisé pour améliorer, développer, rendre compatible ou traduire ce logiciel.
 
@@ -21,21 +21,20 @@ make -j3 tests
 
 ## Jouer
 
-Flèches gauche et droite : rouler. Espace : tirer. Flèche haut, batterie pleine : foudre. La manette 1 marche aussi.
+Flèches gauche et droite : bouger. Espace : tirer. La manette 1 marche aussi.
 
 **P** : pause, puis P reprend. **Échap** : pause aussi, puis Échap abandonne et revient au titre ; un record est gardé.
 
-| Ennemi | Points | Attaque |
-|---|---|---|
-| Grêlon | 10 | tombe sur une maison et la détruit |
-| Nuage | 20 | descend et pleut sur le chariot |
-| Cyclone | 50 | descend en lacets ; deux tirs pour l'abattre |
+| Ennemi | Points | En vol | Attaque |
+|---|---|---|---|
+| Abeille | 50 | 100 | plonge droit |
+| Papillon | 80 | 160 | vous suit en plongeant |
+| Boss | 150 | 300 | descend en lacets ; deux tirs |
 
-- Chaque ennemi abattu charge la batterie d'un cran ; à huit, la foudre vide toute une colonne.
 - Les ennemis arrivent en vol, par escadrilles de quatre, puis décrochent du front en virant, seuls ou à plusieurs. Abattus en vol, ils rapportent le double.
-- Un front sur quatre est une accalmie : seize cerfs-volants inoffensifs traversent le ciel. Dix points chacun, dix de plus à la fin, 500 pour un sans-faute.
-- Une goutte ou un choc coûte une vie. La partie finit sans vie ou sans maison.
-- Front dissipé : 50 points par maison debout, et une maison rebâtie. Quatre formes de front tournent, de plus en plus vite.
+- Un stage sur quatre est un défi : seize ennemis inoffensifs traversent le ciel. Dix points chacun, dix de plus à la fin, 500 pour un sans-faute.
+- Un choc ou une bombe coûte une vie. La partie finit sans vie.
+- Front dissipé : 50 points de bonus et stage suivant. Quatre formes de front tournent, de plus en plus vite.
 - Le record est perdu à l'extinction.
 
 ## Documentation

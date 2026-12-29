@@ -1,4 +1,5 @@
 build/
+*.mkv
 # tenus en local uniquement
 CHANGELOG.md
 ROADMAP.md
