@@ -96,6 +96,12 @@ Construction sans avertissement, `make tests` réussi, documentation et journal 
 | US-35 Étoiles défilantes en arrière-plan (ou fixes si le CPU manque) | fait ; arrêtées à partir de huit ennemis en vol |
 | US-36 Écran GAME OVER puis retour au titre, insertion dans le TOP 5 | fait en 0.7.0 ; air de fin ajouté |
 
+## Correctif, version 0.8.1 (2026-12-30) : terminé
+
+| Correctif | État |
+|---|---|
+| Un sifflement descendant par piqué, plus long et plus fort, au lieu de la sirène répétée | fait ; à juger à l'oreille |
+
 ## Sprint 9, version 0.9.0 : disquette et tests finaux
 
 | Histoire | État |

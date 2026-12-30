@@ -366,11 +366,18 @@ static void ambiance(char **v)
     CHECK(bas >= 14);
     copie("build/etoiles.ppm");
 
-    /* front au repos : troisième voie muette ; un piqué siffle de plus en plus grave ; le rayon module */
+    /* front au repos : troisième voie muette ; un décollage siffle une fois, de plus en plus grave, plus d'une seconde, puis se tait ; le rayon module */
     repart(); for (int i = 0; i < 30; i++) { dieu(); images(1, 0); CHECK_EQ(voie3(), 0); }
-    plonge(20, 200, 180); int plus_grave = 0, avant = 0;
-    for (int i = 0; i < 20; i++) { dieu(); images(1, 0); if (i > 2) { CHECK(voie3() > 0); plus_grave += hauteur3() > avant; } avant = hauteur3(); }
-    CHECK(plus_grave > 14);
+    met("delai", 1); int dure = 0, avant = 0, fort = 0;
+    for (int i = 0; i < 4 && !voie3(); i++) images(1, 0);
+    CHECK(voie3() > 0); CHECK_EQ(hauteur3(), 70);
+    for (; dure < 100 && voie3(); dure++) { CHECK(hauteur3() > avant); avant = hauteur3(); if (voie3() > fort) fort = voie3(); dieu(); images(1, 0); }
+    CHECK(dure >= 55 && dure <= 64); CHECK_EQ(fort, 10); CHECK(avant > 280);
+    int vole = 0; for (int i = 0; i < NENN; i++) vole += env(i)[0] > 2;
+    CHECK(vole > 0); for (int i = 0; i < 20; i++) { dieu(); images(1, 0); CHECK_EQ(voie3(), 0); }
+    /* plus personne en vol : le sifflement s'arrête */
+    repart(); met("delai", 1); images(10, 0); CHECK(voie3() > 0); for (int i = 0; i < NENN; i++) if (env(i)[0] > 2) env(i)[0] = 0;
+    dieu(); images(3, 0); CHECK_EQ(voie3(), 0);
     CHECK(rayonne(3)); int min = 9999, max = 0; for (int i = 0; i < 16; i++) { dieu(); images(1, 0); CHECK(voie3() > 0); if (hauteur3() < min) min = hauteur3(); if (hauteur3() > max) max = hauteur3(); }
     CHECK(max - min >= 90);
     images(5, PAUSE); images(10, 0); CHECK_EQ(voie3(), 0); images(5, PAUSE); images(10, 0); CHECK_EQ(m->ay.reg[7] & 0x3F, 0x2A);

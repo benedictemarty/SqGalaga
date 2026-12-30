@@ -11,6 +11,7 @@ NECL    EQU 3
 YJOU    EQU 36                  ; haut du fighter
 YRAY    EQU 100                 ; haut du boss qui lance son rayon
 TRAY    EQU 40                  ; durée du rayon, en pas de deux images
+DPIQ    EQU 64                  ; durée du sifflement d'un piqué, en images
 LDBL    EQU 16                  ; écart entre les deux vaisseaux du double
 
 ; un ennemi : état (0 mort, 1 attend, 2 en place, 3 attaque, 4 revient, 5 suit une trajectoire), sorte, place, place tracée (y nul : pas tracé), place dans le front, minuterie, cible, coups à prendre
@@ -73,6 +74,7 @@ s_tir   RMB 1
 s_bruit RMB 1
 s_eff   RMB 2                   ; effet en cours sur la troisième voie, 0 : aucun
 s_pas   RMB 1
+s_piq   RMB 1                   ; images de sifflement restantes
 eto_y   RMB NETO
 capte   RMB 2
 doublef RMB 1
@@ -285,6 +287,7 @@ blesse  CLR touche_j
         CLR arrivent
         CLR ray_cpt
         CLR s_pas
+        CLR s_piq
         LDX #eff_mort
         TST pris
         BEQ blesse2
@@ -946,6 +949,7 @@ decor_v STA ,X+
         STA s_eff
         STA s_eff+1
         STA s_pas
+        STA s_piq
         STA ray_cpt
         STA ray_b
         STA ray_b+1
@@ -1763,6 +1767,8 @@ att_b   LDB #7
         BSR choisit
         BEQ att_r
         BSR lance
+        LDA #DPIQ
+        STA s_piq
         CLR escorte
         LDA E_TYPE,Y
         CMPA #2
@@ -2085,8 +2091,11 @@ bru_a   LDA s_bruit
 bru_z   LDA #9
         LDB s_bruit
         JSR son
-; troisième voie : l'effet en cours, sinon le rayon, sinon la sirène des piqués
-        LDX s_eff
+; troisième voie : l'effet en cours, sinon le rayon, sinon le sifflement du dernier piqué
+        LDA s_piq               ; il s'écoule même couvert par un autre son
+        BEQ bru_x
+        DEC s_piq
+bru_x   LDX s_eff
         BEQ bru_c
         LDD ,X
         BNE bru_j
@@ -2117,15 +2126,33 @@ bru_c   LDA ray_cpt
         ADDB #110
         LDA #10
         BRA bru_t
-bru_p   LDA npique
+; période de 70 à 322, volume 10 puis en baisse ; plus personne en piqué : silence
+bru_p   LDB s_piq
+        BEQ bru_s
+        CMPB #DPIQ-1            ; il vient de partir : npique ne le compte pas encore
+        BEQ bru_q
+        LDA npique
         CMPA arrivent
-        BEQ bru_m
-        LDB tic
-        ANDB #31
-        ASLB
-        ASLB
-        ADDB #70
-        LDA #7
+        BNE bru_q
+        CLR s_piq
+        BRA bru_m
+bru_q   LDA #DPIQ-1
+        SUBA s_piq
+        LDB #4
+        MUL
+        ADDD #70
+        PSHS A
+        LDA #4
+        JSR son
+        INCA
+        PULS B
+        JSR son
+        LDB s_piq
+        LSRB
+        CMPB #10
+        BLS bru_s
+        LDB #10
+        BRA bru_s
 bru_t   PSHS A
         LDA #4
         JSR son

@@ -15,16 +15,16 @@ L'EF9365 n'a ni sprite ni double image : tout est tracé en traits, dans les 17 
 
 - Un ennemi ou un éclat s'efface d'un seul pavé noir de 16 × 12 (`bloc_e`), trois fois plus vite que trait par trait. Il peut trouer un voisin, que le retracé tournant rebouche.
 
-Cadence mesurée dans l'émulateur avec un joueur automatique : 236 images manquées pour 3 293 pas de jeu, soit 7 %, dix ennemis en vol au plus. Presque toutes tombent pendant les arrivées. Pendant les défis : 194 pour 2 393, soit 8 %. Les tests refusent 10 %.
+Cadence mesurée dans l'émulateur avec un joueur automatique : 232 images manquées pour 3 293 pas de jeu, soit 7 %, dix ennemis en vol au plus. Presque toutes tombent pendant les arrivées. Pendant les défis : 188 pour 2 393, soit 8 %. Les tests refusent 10 %.
 
 ## Mémoire
 
 | Adresses | Contenu |
 |---|---|
-| 0000-030D | variables, en page 0 pour l'adressage court ; mises à zéro au lancement |
+| 0000-030E | variables, en page 0 pour l'adressage court ; mises à zéro au lancement |
 | 4000-4CBE | dessins, textes, trajectoires, musique (30 Ko possibles, jusqu'à BDFF) |
 | sous BF00 | la pile |
-| C100-D78C | le programme ; il reste 2 163 octets avant DFFF |
+| C100-D7BE | le programme ; il reste 2 113 octets avant DFFF |
 
 Sur cartouche, les deux morceaux se suivent : `depart.inc` copie le premier, `debut` le second. La cassette les range elle-même et commence à `jeu`.
 
@@ -60,7 +60,7 @@ Le titre alterne deux feuilles, une ligne effacée ou écrite par image (`feuill
 
 ## Sons en jeu
 
-La troisième voie joue l'effet `s_eff` : une liste de périodes et de volumes, deux images chacun, finie par 0. Sans effet, elle joue le rayon, sinon la sirène des piqués, sinon rien. Les airs courts (`air`, `air_d`, `air_f`, `air_s`, `air_p`) passent par `ann_n` sur la première voie ; le jeu attend leur fin.
+La troisième voie joue l'effet `s_eff` : une liste de périodes et de volumes, deux images chacun, finie par 0. Sans effet, elle joue le rayon, sinon le sifflement du dernier piqué, sinon rien. À chaque décollage, `attaque` met `s_piq` à `DPIQ` (64 images) : une seule descente, de la période 70 à 322, volume 10 puis en baisse. Le compteur s'écoule même couvert par un autre son, et s'annule quand plus personne ne plonge. Les airs courts (`air`, `air_d`, `air_f`, `air_s`, `air_p`) passent par `ann_n` sur la première voie ; le jeu attend leur fin.
 
 ## Pause
 
