@@ -2,7 +2,7 @@
 
 | Fichier | Contenu |
 |---|---|
-| `src/tourmente.asm` | le jeu, chargé en C100 |
+| `src/tourmente.asm` | le jeu : programme en C100, données en 4000 |
 | `src/tourmente.txt` | les dessins, convertis en traits par l'outil `sprites` de Phosquale |
 | `tests/test_tourmente.c` | quatre parties indépendantes : règles et écran, capture et double, joueur automatique et cadence, cassette |
 
@@ -13,9 +13,20 @@ L'EF9365 n'a ni sprite ni double image : tout est tracé en traits, dans les 17 
 - Le fighter et les tirs glissent : seuls les points qui changent sont tracés.
 - Le fighter est retracé en entier toutes les quatre images, ce qui bouche les trous laissés par les croisements.
 
-Cadence mesurée dans l'émulateur avec un joueur automatique : 458 images manquées pour 3 547 pas de jeu, soit 13 %, onze ennemis en vol au plus. Le test refuse 15 % ; le but reste 10 %.
+- Un ennemi ou un éclat s'efface d'un seul pavé noir de 16 × 12 (`bloc_e`), trois fois plus vite que trait par trait. Il peut trouer un voisin, que le retracé tournant rebouche.
 
-Place : le programme et ses variables finissent en DF46, il reste 185 octets avant DFFF. Le « libre » affiché par `asmram` compte aussi les variables, il ne faut pas s'y fier.
+Cadence mesurée dans l'émulateur avec un joueur automatique : 172 images manquées pour 3 448 pas de jeu, soit 5 %, onze ennemis en vol au plus. Presque toutes tombent pendant les arrivées. Le test refuse 10 %.
+
+## Mémoire
+
+| Adresses | Contenu |
+|---|---|
+| 0000-023A | variables, en page 0 pour l'adressage court ; mises à zéro au lancement |
+| 4000-49F4 | dessins, textes, trajectoires, musique (30 Ko possibles, jusqu'à BDFF) |
+| sous BF00 | la pile |
+| C100-D278 | le programme ; il reste 3 463 octets avant DFFF |
+
+Sur cartouche, les deux morceaux se suivent : `depart.inc` copie le premier, `debut` le second. La cassette les range elle-même et commence à `jeu`.
 
 ## Ennemis
 

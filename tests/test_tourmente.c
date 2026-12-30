@@ -37,6 +37,11 @@ static void commence(void)
     calme();
     CHECK(tous_en_place());
 }
+static void compte_front(int n[8])                           /* points de chaque couleur du front, le moins sur seize images : hors d'un tracé en cours */
+{
+    for (int c = 0; c < 8; c++) n[c] = 1 << 20;
+    for (int i = 0; i < 16; i++) { dieu(); images(1, 0); for (int c = 0; c < 7; c++) { int k = compte(c, 40, 236); if (k < n[c]) n[c] = k; } }
+}
 static void copie(const char *n) { CHECK(squale_screenshot(m, n)); }
 
 static void regles(char **v)
@@ -92,6 +97,7 @@ static void regles(char **v)
     calme(); { uint8_t *e = env(14); e[0] = 3; e[8] = 10; e[9] = 170; e[2] = 170; e[3] = 90; met("jx", 171); images(3, TIR); images(12, 0); CHECK_EQ(e[0], 0); CHECK_EQ(score(), 150); }
 
     /* un ennemi qui décroche vire, plonge, puis revient à sa place */
+    int front0[8], front1[8]; images(60, 0); compte_front(front0);
     calme(); met("jx", 120); images(4, 0); met("delai", 1); images(3, 0); met("jx", 3);
     int parti = -1; for (int i = 0; i < NENN; i++) if (env(i)[0] == 5) parti = i;
     CHECK(parti >= 0);
@@ -101,6 +107,8 @@ static void regles(char **v)
         CHECK(monte); CHECK(plonge); CHECK_EQ(e[0], 2);
     }
     for (int i = 0; i < 500 && !tous_en_place(); i++) { dieu(); images(1, 0); }
+    for (int i = 0; i < 24; i++) { dieu(); images(1, 0); }
+    compte_front(front1); for (int c = 0; c < 7; c++) CHECK_EQ(front1[c], front0[c]);        /* ni trou, ni trace */
     calme();
 
     /* une bombe sur le fighter coûte une vie */
@@ -265,16 +273,24 @@ static void joueur(char **v)
         if (failures) break;
         if (i == 420) copie("build/action.ppm");
     }
-    CHECK_EQ(fronts, 5); CHECK(manquees * 20 < total * 3);
+    CHECK_EQ(fronts, 5); CHECK(manquees * 10 < total);
     printf("joueur automatique : %d points, %d images manquées pour %d pas de jeu, %d ennemis en vol au plus\n", score(), manquees, total, plus);
 }
 
 static void cassette(char **v)
 {
+    /* cartouche, mémoire pleine de restes à l'allumage : la partie démarre quand même proprement */
+    squale_reset(m); memset(m->ram, 0xA5, 0xBE00); CHECK(squale_load_cart(m, v[1])); images(200, 0);
+    CHECK_EQ(m->ram[S("record")], 0); CHECK_EQ(m->ram[S("record") + 1], 0x10); CHECK_EQ(m->ram[S("record") + 2], 0);
+    commence(); CHECK_EQ(o("vies"), 3); CHECK_EQ(score(), 0);
+
+    memset(m->ram, 0xA5, 0xBE00);
     squale_reset(m); squale_remove_cart(m); CHECK(squale_load_tape(m, v[3])); images(150, 0); squale_type(m, "e");
     int vu = 0;
     for (int i = 0; i < 20000 && !vu; i++) { images(1, 0); vu = i % 50 == 0 && compte(4, 200, 235) > 200; }
     CHECK(vu);
+    CHECK_EQ(m->ram[S("record") + 1], 0x10); images(60, 0); commence(); CHECK_EQ(o("vies"), 3); CHECK_EQ(score(), 0);
+    met("jx", env(15)[2]); images(3, TIR); images(40, 0); CHECK_EQ(score(), 50);
 }
 
 int main(int c, char **v)

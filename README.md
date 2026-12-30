@@ -4,7 +4,7 @@ Clone de Galaga pour le Squale d'Apollo 7 (6809, 1984). Détruisez les escadrill
 
 ![Un boss lance son rayon ; le double fighter pendant un défi](docs/ecrans.png)
 
-**Version 0.6.1.** Essayé dans l'émulateur Phosquale, **jamais sur un vrai Squale**.
+**Version 0.6.2.** Essayé dans l'émulateur Phosquale, **jamais sur un vrai Squale**.
 
 ⚠️ Avertissement : ce programme est un programme généré par Claude Code sous la supervision d'un être humain : il a été utilisé pour améliorer, développer, rendre compatible ou traduire ce logiciel.
 

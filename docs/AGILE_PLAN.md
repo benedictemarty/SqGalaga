@@ -70,7 +70,13 @@ Construction sans avertissement, `make tests` réussi, documentation et journal 
 | Le boss part avec deux papillons, jamais avec un autre boss | fait |
 | Suite de tests `capture` | fait |
 
-À traiter avant le sprint 7 : libérer de la place (185 octets restants) et ramener les images manquées sous 10 %.
+## Place et cadence, version 0.6.2 (2026-12-30) : terminé
+
+| Travail | État |
+|---|---|
+| Variables en page 0, données en 4000 : 3 463 octets libres pour le programme, au lieu de 185 | fait |
+| Images manquées sous 10 % | fait : 5 %, au lieu de 13 % |
+| Tests : mémoire sale à l'allumage, partie lancée depuis la cassette, front intact après un vol | fait |
 
 ## Sprint 7, version 0.7.0 : Challenging Stage fidèle et scoring
 

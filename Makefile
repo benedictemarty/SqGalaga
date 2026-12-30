@@ -27,11 +27,15 @@ $(B)/cassette: $(PHOSQUALE)/tools/cassette.c $(PHOSQUALE)/src/storage/tape.c
 	$(CC) $(CFLAGS) -o $@ $^ -lm
 $(B)/tourmente.inc: src/tourmente.txt $(B)/sprites
 	$(B)/sprites $< $@
+# deux morceaux : le programme en C100, les données en 4000 ; la cartouche les met bout à bout, la cassette les range elle-même
+adr = $$(( 0x$$(awk '$$1 == "$(1)" { print $$2 }' $(B)/tourmente.sym) ))
 $(B)/tourmente.rom: src/tourmente.asm $(B)/tourmente.inc $(LIBS) $(B)/asmram
-	$(B)/asmram $< $(B)/tourmente.bin -r C100 DFFF -z tourmente C100 DFFF -s $(B)/tourmente.sym -L $(B)/tourmente.lst
-	head -c $$(( 0x$$(awk '$$1 == "fin" { print $$2 }' $(B)/tourmente.sym) - 0xC100 )) $(B)/tourmente.bin > $@
+	$(B)/asmram $< $(B)/tourmente.bin -r 0 DFFF -z programme C100 DFFF -z données 4000 BDFF -s $(B)/tourmente.sym -L $(B)/tourmente.lst
+	tail -c +$$(( 0xC100 + 1 )) $(B)/tourmente.bin | head -c $$(( $(call adr,fin) - 0xC100 )) > $(B)/programme.bin
+	tail -c +$$(( 0x4000 + 1 )) $(B)/tourmente.bin | head -c $$(( $(call adr,loin_fin) - 0x4000 )) > $(B)/donnees.bin
+	cat $(B)/programme.bin $(B)/donnees.bin > $@
 $(B)/tourmente.wav: $(B)/tourmente.rom $(B)/cassette
-	$(B)/cassette creer $@ -l $$(awk '$$1 == "debut" { print $$2 }' $(B)/tourmente.sym) $<@C100
+	$(B)/cassette creer $@ -l $$(awk '$$1 == "jeu" { print $$2 }' $(B)/tourmente.sym) $(B)/donnees.bin@4000 $(B)/programme.bin@C100
 
 run: $(B)/tourmente.rom
 	$(PHOSQUALE)/phosquale --rom libre -c $< $(ARGS)

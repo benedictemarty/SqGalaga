@@ -1,7 +1,5 @@
 ; SPDX-License-Identifier: EUPL-1.2
 ; SQ GALAGA, clone de Galaga pour le Squale d'Apollo 7 (6809, 1984).
-        INCLUDE "../build/depart.inc"
-
 ; ---------- réglages ----------
 NENN    EQU 32                  ; ennemis d'un front : 4 boss, 8 papillons, 20 abeilles
 NTIR    EQU 2
@@ -30,7 +28,66 @@ E_M     EQU 14
 E_S     EQU 15
 E_L     EQU 16
 
-debut   JSR prepare
+; ---------- variables : en page 0, l'adressage court les rend plus rapides ----------
+        ORG 0
+record  RMB 3
+hasard  RMB 1
+vies    RMB 1
+mus_n   RMB 1
+mus_t   RMB 1
+mus_v   RMB 3
+score   RMB 3
+front   RMB 1
+vivants RMB 1
+touche_j RMB 1
+jx      RMB 1
+appui   RMB 1
+tic     RMB 1
+cadence RMB 1
+delai   RMB 1
+delai_g RMB 1
+npique  RMB 1
+arrivent RMB 1
+escorte RMB 1
+abattus RMB 1
+en_vol  RMB 1
+reste   RMB 1
+change  RMB 1
+taille  RMB 1
+s_tir   RMB 1
+s_bruit RMB 1
+capte   RMB 2
+doublef RMB 1
+ray_cpt RMB 1
+ray_b   RMB 2
+tir_t   RMB NTIR*2
+gou_t   RMB NGOU*2
+ecl_t   RMB NECL*3
+ennemis RMB NENN*E_L
+var_fin
+
+        INCLUDE "../build/depart.inc"
+
+; la cartouche commence ici et recopie le second morceau, qui suit le premier
+debut   LDX #loin
+deb_l   LDA CARTE
+        STA ,X+
+        CMPX #loin_fin
+        BNE deb_l
+; la cassette, qui range elle-même les deux morceaux, commence ici
+jeu     ORCC #$50
+        CLRA
+        TFR A,DP
+        LDS #$BF00
+        LDX #0
+jeu_v   CLR ,X+
+        CMPX #var_fin
+        BNE jeu_v
+        LDA #$10
+        STA record+1
+        LDA #73
+        STA hasard
+        JSR prepare
 
 ; ---------- titre ----------
 titre   JSR silence
@@ -735,7 +792,7 @@ ecls_l  LDA 2,U
         DEC 2,U
         BNE ecls_s
         LDD ,U
-        LDX #eclat_e
+        LDX #bloc_e
         JSR sprite
 ecls_s  LEAU 3,U
         DEC reste
@@ -758,10 +815,7 @@ tra_n   LDB E_TYPE,Y
         JMP sprite
 efface_e LDB E_OY,Y
         BEQ eff_r
-        LDB E_TYPE,Y
-        ASLB
-        LDX #effaces
-        LDX B,X
+        LDX #bloc_e
         LDD E_OX,Y
         CLR E_OY,Y
         JMP sprite
@@ -1513,7 +1567,12 @@ voix    PSHS X
         JSR son
         PULS X,PC
 
-; ---------- données ----------
+        INCLUDE "../build/sprites.inc"
+        INCLUDE "../build/outils.inc"
+
+; ---------- données : second morceau du programme ----------
+        ORG $4000
+loin
 hauteurs FDB 0,1253,1116,994,939,836,745,664,626,558,497,469,418,395,372,332,313,249,235,209,197,186,166,157,140
 FA1     EQU 2
 SOL1    EQU 4
@@ -1557,7 +1616,6 @@ chant   FCB LA3,0,RE4,0,0,MI4,FA4,0
         FCB SIB3,0,RE4,0,SOL4,FA4,RE4,0
         FCB MI4,0,DOD4,0,LA3,0,0,0
 dessins FDB abeille,papillon,boss,abeille
-effaces FDB abeille_e,papillon_e,boss_e,abeille_e
 allures FDB v_abeille,v_papillon,v_boss,v_papillon
 valeurs FCB $50,$80,$00,$10
 ; trajectoires
@@ -1621,40 +1679,10 @@ aide    FCB CYAN,20,180
         FDB t_r
         FCB 0
 
-record  FCB 0,$10,0
-hasard  FCB 73
-vies    RMB 1
-mus_n   RMB 1
-mus_t   RMB 1
-mus_v   RMB 3
-score   RMB 3
-front   RMB 1
-vivants RMB 1
-touche_j RMB 1
-jx      RMB 1
-appui   RMB 1
-tic     RMB 1
-cadence RMB 1
-delai   RMB 1
-delai_g RMB 1
-npique  RMB 1
-arrivent RMB 1
-escorte RMB 1
-abattus RMB 1
-en_vol  RMB 1
-reste   RMB 1
-change  RMB 1
-taille  RMB 1
-s_tir   RMB 1
-s_bruit RMB 1
-capte   RMB 2
-doublef RMB 1
-ray_cpt RMB 1
-ray_b   RMB 2
-tir_t   RMB NTIR*2
-gou_t   RMB NGOU*2
-ecl_t   RMB NECL*3
-ennemis RMB NENN*E_L
+; efface un ennemi ou un éclat d'un seul pavé de 16 x 12, trois fois plus vite que trait par trait
+bloc_e  FCB $47
+        FCB 0,245,$43,$0B
+        FCB 0,0,0,0
+        FCB 0
         INCLUDE "../build/tourmente.inc"
-        INCLUDE "../build/sprites.inc"
-        INCLUDE "../build/outils.inc"
+loin_fin
