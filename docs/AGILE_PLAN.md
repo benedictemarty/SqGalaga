@@ -87,14 +87,14 @@ Construction sans avertissement, `make tests` réussi, documentation et journal 
 | US-31 Scoring fidèle : abeille 50/100, papillon 80/160, Boss 150/400 | fait, et 800 ou 1600 avec escortes |
 | US-32 Tableau des scores TOP 5 avec saisie d'initiales | fait |
 
-## Sprint 8, version 0.8.0 : polish et son
+## Sprint 8, version 0.8.0 : polish et son (2026-12-30) : terminé
 
 | Histoire | État |
 |---|---|
-| US-33 Sons fidèles dans les limites de l'AY-8910 | à faire |
-| US-34 Musique de titre dans le style Galaga | à faire |
-| US-35 Étoiles défilantes en arrière-plan (ou fixes si le CPU manque) | à faire |
-| US-36 Écran GAME OVER puis retour au titre, insertion dans le TOP 5 | à faire |
+| US-33 Sons fidèles dans les limites de l'AY-8910 | fait : effets originaux, non comparés à la borne |
+| US-34 Musique de titre dans le style Galaga | fait : composition originale |
+| US-35 Étoiles défilantes en arrière-plan (ou fixes si le CPU manque) | fait ; arrêtées à partir de huit ennemis en vol |
+| US-36 Écran GAME OVER puis retour au titre, insertion dans le TOP 5 | fait en 0.7.0 ; air de fin ajouté |
 
 ## Sprint 9, version 0.9.0 : disquette et tests finaux
 

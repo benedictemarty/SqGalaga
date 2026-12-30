@@ -4,7 +4,7 @@
 |---|---|
 | `src/tourmente.asm` | le jeu : programme en C100, données en 4000 |
 | `src/tourmente.txt` | les dessins, convertis en traits par l'outil `sprites` de Phosquale |
-| `tests/test_tourmente.c` | cinq parties indépendantes : règles et écran, capture et double, défis et scores, joueur automatique et cadence, cassette |
+| `tests/test_tourmente.c` | six parties indépendantes : règles et écran, capture et double, défis et scores, étoiles et sons, joueur automatique et cadence, cassette |
 
 L'EF9365 n'a ni sprite ni double image : tout est tracé en traits, dans les 17 472 cycles d'une image.
 
@@ -15,16 +15,16 @@ L'EF9365 n'a ni sprite ni double image : tout est tracé en traits, dans les 17 
 
 - Un ennemi ou un éclat s'efface d'un seul pavé noir de 16 × 12 (`bloc_e`), trois fois plus vite que trait par trait. Il peut trouer un voisin, que le retracé tournant rebouche.
 
-Cadence mesurée dans l'émulateur avec un joueur automatique : 150 images manquées pour 3 382 pas de jeu, soit 4 %, neuf ennemis en vol au plus. Presque toutes tombent pendant les arrivées. Pendant les défis : 176 pour 2 393, soit 7 %. Les tests refusent 10 %.
+Cadence mesurée dans l'émulateur avec un joueur automatique : 236 images manquées pour 3 293 pas de jeu, soit 7 %, dix ennemis en vol au plus. Presque toutes tombent pendant les arrivées. Pendant les défis : 194 pour 2 393, soit 8 %. Les tests refusent 10 %.
 
 ## Mémoire
 
 | Adresses | Contenu |
 |---|---|
-| 0000-02F8 | variables, en page 0 pour l'adressage court ; mises à zéro au lancement |
-| 4000-4B4F | dessins, textes, trajectoires, musique (30 Ko possibles, jusqu'à BDFF) |
+| 0000-030D | variables, en page 0 pour l'adressage court ; mises à zéro au lancement |
+| 4000-4CBE | dessins, textes, trajectoires, musique (30 Ko possibles, jusqu'à BDFF) |
 | sous BF00 | la pile |
-| C100-D615 | le programme ; il reste 2 538 octets avant DFFF |
+| C100-D78C | le programme ; il reste 2 163 octets avant DFFF |
 
 Sur cartouche, les deux morceaux se suivent : `depart.inc` copie le premier, `debut` le second. La cassette les range elle-même et commence à `jeu`.
 
@@ -52,10 +52,20 @@ Quand `front` modulo 4 vaut 2, `nenn` passe de 32 à 40 et toutes les boucles su
 
 Le titre alterne deux feuilles, une ligne effacée ou écrite par image (`feuille`) : la musique ne ralentit pas.
 
+## Étoiles
+
+`etoiles` déplace quatre des seize étoiles par image, d'un à trois points. Leurs colonnes (`eto_x`) tombent entre celles du front : elles ne trouent pas un ennemi en place. À partir de huit ennemis en vol (`npique`), elles s'arrêtent ; sans cela, les défis dépassaient 10 % d'images manquées.
+
+`tirs` compare d'abord la colonne, quatre ennemis par tour de boucle, et n'appelle `cogne` que si elle convient.
+
+## Sons en jeu
+
+La troisième voie joue l'effet `s_eff` : une liste de périodes et de volumes, deux images chacun, finie par 0. Sans effet, elle joue le rayon, sinon la sirène des piqués, sinon rien. Les airs courts (`air`, `air_d`, `air_f`, `air_s`, `air_p`) passent par `ann_n` sur la première voie ; le jeu attend leur fin.
+
 ## Pause
 
 Le message s'écrit entre le score et le front, sur les lignes 238 à 245, où rien ne passe : l'effacer ne troue aucun dessin.
 
 ## Musique du titre
 
-Composition originale en ré mineur : huit mesures de huit croches, neuf images par croche, en boucle toutes les 11,5 secondes. Chant sur la voie A, arpège sur la B, basse sur la C. `musique` est appelée à chaque image du titre ; les tables `chant` et `accords` suffisent pour changer l'air.
+Composition originale en fa majeur : huit mesures de huit croches, sept images par croche, en boucle toutes les 9 secondes. Chant sur la voie A, arpège sur la B, basse sur la C. `musique` est appelée à chaque image du titre ; les tables `chant` et `accords` suffisent pour changer l'air.

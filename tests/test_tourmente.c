@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: EUPL-1.2 */
-/* SQ GALAGA sur la machine entière : test_tourmente CARTOUCHE SYMBOLES CASSETTE PARTIE, PARTIE valant regles, capture, defis, joueur ou cassette. Règles, écran, capture, défis et scores, cadence, joueur automatique. */
+/* SQ GALAGA sur la machine entière : test_tourmente CARTOUCHE SYMBOLES CASSETTE PARTIE, PARTIE valant regles, capture, defis, ambiance, joueur ou cassette. Règles, écran, capture, défis et scores, étoiles et sons, cadence, joueur automatique. */
 #include "check.h"
 #include "squale.h"
 #include <stdlib.h>
@@ -50,10 +50,10 @@ static void regles(char **v)
     CHECK(compte(4, 200, 235) > 200);                       /* le titre en cyan */
     copie("build/titre.ppm");
 
-    /* musique : soixante-quatre croches de neuf images, en boucle, trois voies justes */
-    static const int accord[8][2] = {{745, 497}, {939, 626}, {1116, 745}, {994, 664}, {745, 497}, {1253, 836}, {1116, 745}, {994, 664}};
+    /* musique : soixante-quatre croches de sept images, en boucle, trois voies justes */
+    static const int accord[8][2] = {{1253, 836}, {836, 558}, {745, 497}, {939, 626}, {1253, 836}, {836, 558}, {939, 626}, {1253, 836}};
     int vues[64] = {0}, n0 = o("mus_n"), changes = 0, fort = 0;
-    for (int i = 0; i < 64 * 9; i++) {
+    for (int i = 0; i < 64 * 7; i++) {
         int n = o("mus_n"); images(1, 0);
         const uint8_t *a = m->ay.reg;
         if (o("mus_n") == n) continue;
@@ -348,6 +348,48 @@ static void capture(char **v)
     free(depart);
 }
 
+/* ---------- étoiles et sons ---------- */
+static int etoiles(int y0, int y1) { int n = 0; for (int c = 9; c < 15; c++) n += compte(c, y0, y1); return n; }
+static int voie3(void) { return m->ay.reg[10] & 15; }
+static int hauteur3(void) { return m->ay.reg[4] | (m->ay.reg[5] & 15) << 8; }
+
+static void ambiance(char **v)
+{
+    demarre(v[1]); CHECK_EQ(etoiles(0, 256), 0); commence(); for (int i = 0; i < 60; i++) { dieu(); images(1, 0); } depart_ici();
+
+    /* seize étoiles, jamais plus : aucune ne laisse de trace ; elles descendent, hors du fighter et du score */
+    int n[8], n2[8], bas = 0; uint8_t y0[16]; memcpy(y0, m->ram + S("eto_y"), 16); compte_front(n);
+    for (int i = 0; i < 1500; i++) { dieu(); images(1, 0); int k = etoiles(0, 256); CHECK(k >= 15 && k <= 16); CHECK_EQ(etoiles(0, 40) + etoiles(233, 256), 0); if (failures) break; }
+    CHECK(memcmp(y0, m->ram + S("eto_y"), 16)); compte_front(n2); for (int c = 0; c < 7; c++) CHECK_EQ(n2[c], n[c]);
+    repart(); for (int i = 0; i < 8; i++) { dieu(); images(1, 0); }
+    for (int i = 0; i < 16; i++) bas += m->ram[S("eto_y") + i] < y0[i];
+    CHECK(bas >= 14);
+    copie("build/etoiles.ppm");
+
+    /* front au repos : troisième voie muette ; un piqué siffle de plus en plus grave ; le rayon module */
+    repart(); for (int i = 0; i < 30; i++) { dieu(); images(1, 0); CHECK_EQ(voie3(), 0); }
+    plonge(20, 200, 180); int plus_grave = 0, avant = 0;
+    for (int i = 0; i < 20; i++) { dieu(); images(1, 0); if (i > 2) { CHECK(voie3() > 0); plus_grave += hauteur3() > avant; } avant = hauteur3(); }
+    CHECK(plus_grave > 14);
+    CHECK(rayonne(3)); int min = 9999, max = 0; for (int i = 0; i < 16; i++) { dieu(); images(1, 0); CHECK(voie3() > 0); if (hauteur3() < min) min = hauteur3(); if (hauteur3() > max) max = hauteur3(); }
+    CHECK(max - min >= 90);
+    images(5, PAUSE); images(10, 0); CHECK_EQ(voie3(), 0); images(5, PAUSE); images(10, 0); CHECK_EQ(m->ay.reg[7] & 0x3F, 0x2A);
+
+    /* chaque ennemi a son bruit de chute, qui finit ; le boss touché sonne autrement */
+    static const int qui[4] = {20, 5, 1, 1}; int premier[4];
+    for (int k = 0; k < 4; k++) {
+        repart(); for (int i = 0; i < NENN; i++) if (i != qui[k] && i != 31) env(i)[0] = 0;
+        env(qui[k])[10] = k == 3 ? 2 : 1; vise(qui[k]); calme();
+        for (int i = 0; i < 4 && !voie3(); i++) images(1, 0);
+        CHECK(voie3() > 0); premier[k] = hauteur3(); for (int j = 0; j < k; j++) CHECK(premier[j] != premier[k]);
+        for (int i = 0; i < 40; i++) { dieu(); images(1, 0); } CHECK_EQ(voie3(), 0);
+    }
+    /* mort et capture : deux longs effets différents */
+    repart(); met("touche_j", 1); images(6, 0); CHECK(voie3() > 0); int mort = hauteur3(); images(28, 0); CHECK(voie3() > 0);
+    CHECK(rayonne(3)); met("jx", env(0)[2]); for (int i = 0; i < 60 && !captif(); i++) images(1, 0);
+    CHECK(captif()); images(6, 0); CHECK(voie3() > 0); CHECK(hauteur3() != mort); images(200, 0); CHECK_EQ(o("pris"), 0);
+}
+
 static void joueur(char **v)
 {
     demarre(v[1]); commence();
@@ -401,6 +443,7 @@ int main(int c, char **v)
     if (!strcmp(v[4], "regles")) regles(v);
     else if (!strcmp(v[4], "capture")) capture(v);
     else if (!strcmp(v[4], "defis")) defis(v);
+    else if (!strcmp(v[4], "ambiance")) ambiance(v);
     else if (!strcmp(v[4], "joueur")) joueur(v);
     else if (!strcmp(v[4], "cassette")) cassette(v);
     else return 2;

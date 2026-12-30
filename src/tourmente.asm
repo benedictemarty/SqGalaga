@@ -4,6 +4,7 @@
 NENN    EQU 32                  ; ennemis d'un front : 4 boss, 8 papillons, 20 abeilles
 NDEF    EQU 40                  ; ennemis d'un défi : cinq vagues de huit
 NTOP    EQU 5
+NETO    EQU 16                  ; étoiles
 NTIR    EQU 2
 NGOU    EQU 4
 NECL    EQU 3
@@ -58,6 +59,7 @@ tires   RMB 2                   ; tirs partis, tirs au but
 buts    RMB 2
 nbv     RMB 2
 nesc    RMB 1
+tir_x   RMB 1
 page    RMB 1                   ; titre : 0 mode d'emploi, 1 meilleurs scores
 page_t  RMB 1
 sa_p    RMB 2                   ; saisie : place dans le tableau, lettre, répétition
@@ -69,9 +71,13 @@ change  RMB 1
 taille  RMB 1
 s_tir   RMB 1
 s_bruit RMB 1
+s_eff   RMB 2                   ; effet en cours sur la troisième voie, 0 : aucun
+s_pas   RMB 1
+eto_y   RMB NETO
 capte   RMB 2
 doublef RMB 1
 ray_cpt RMB 1
+pris    RMB 1                   ; le fighter vient d'être capturé
 ray_b   RMB 2
 tir_t   RMB NTIR*2
 gou_t   RMB NGOU*2
@@ -102,6 +108,12 @@ jeu_t   LDA ,X+
         STA ,Y+
         CMPY #record+NTOP*6
         BNE jeu_t
+        LDX #eto_y
+        LDA #44
+jeu_e   STA ,X+
+        ADDA #11
+        CMPX #eto_y+NETO
+        BNE jeu_e
         LDA #73
         STA hasard
         JSR prepare
@@ -172,6 +184,7 @@ reprend JSR decor
 
 boucle  JSR trame
         INC tic
+        JSR etoiles
         JSR joueur
         JSR tirs
         JSR rang
@@ -252,7 +265,13 @@ pri_s   LDD #$5000
 pri_f   LDA #$11
         STA taille
         JSR affiche
-        LDB #120
+        LDY #air_f
+        LDA abattus
+        CMPA #NDEF
+        BNE pri_a
+        LDY #air_s
+pri_a   JSR ann_n
+        LDB #66
 pri_t   JSR trame
         DECB
         BNE pri_t
@@ -262,6 +281,16 @@ pri_t   JSR trame
         LBRA nouveau
 
 blesse  CLR touche_j
+        CLR npique
+        CLR arrivent
+        CLR ray_cpt
+        CLR s_pas
+        LDX #eff_mort
+        TST pris
+        BEQ blesse2
+        CLR pris
+        LDX #eff_pris
+blesse2 STX s_eff
         LDX #eclat
         LDA jx
         LDB #YJOU
@@ -332,7 +361,9 @@ perdu   JSR silence
         LDA #146
         LDB #60
         JSR nombre
-        LDB #200
+        LDY #air_p
+        JSR ann_n
+        LDB #137
 perdu_p JSR trame
         DECB
         BNE perdu_p
@@ -884,6 +915,11 @@ ann_x   LDA #80
         LDA #$11
         STA taille
         LDY #air
+        LDA nenn
+        CMPA #NDEF
+        BNE ann_n
+        LDY #air_d
+; joue l'air Y sur la première voie, neuf images par note
 ann_n   LDX ,Y++
         BEQ ann_f
         LDB #11
@@ -907,6 +943,9 @@ decor_v STA ,X+
         STA cadence
         STA s_tir
         STA s_bruit
+        STA s_eff
+        STA s_eff+1
+        STA s_pas
         STA ray_cpt
         STA ray_b
         STA ray_b+1
@@ -937,6 +976,45 @@ decor_e CLR E_OY,Y
         JSR nombre
         LDA #1
         STA change
+        RTS
+
+; ---------- étoiles ----------
+; quatre par image, chacune descend dans un couloir vide entre deux colonnes du front, sans troubler ses dessins
+etoiles LDA npique              ; ciel chargé : elles s'arrêtent, les ennemis passent d'abord
+        CMPA #8
+        BHS eto_r
+        LDA tic
+        ANDA #3
+        ASLA
+        ASLA
+        LDX #eto_y
+        LEAX A,X
+        LDY #eto_x
+        LEAY A,Y
+        LDA #4
+        STA reste
+eto_l   LDB ,X
+        LDA #NOIR
+        BSR point
+        SUBB NETO,Y
+        CMPB #40
+        BHS eto_1
+        LDB #232
+eto_1   STB ,X+
+        LDA 2*NETO,Y
+        BSR point
+        LEAY 1,Y
+        DEC reste
+        BNE eto_l
+eto_r   RTS
+point   JSR attente
+        STA REG1
+        CLR XH
+        LDA ,Y
+        STA XL
+        STB YL
+        LDA #$80
+        STA EF
         RTS
 
 ; ---------- fighter ----------
@@ -1051,37 +1129,44 @@ tirs_l  PSHS B
         LDA ,U
         LDX #tir_g0
         JSR sprite
-        LDY #ennemis
-        LDB nenn
-        STB reste
-tirs_e  LDA E_ETAT,Y
-        CMPA #2
-        BLO tirs_n
-        LDA ,U
         INCA
-        SUBA E_X,Y
+        STA tir_x
+        LDY #ennemis
+        LDB nenn                ; quatre ennemis par tour : la colonne d'abord, qui en écarte presque tous
+        LSRB
+        LSRB
+        STB reste
+tirs_e  LDA tir_x
+        SUBA E_X+0,Y
         CMPA #17
-        BHS tirs_n
-        LDA E_Y,Y
-        ADDA #6
-        SUBA 1,U
-        CMPA #24
-        BHS tirs_n
-        LDD ,U
-        CLR 1,U
-        LDX #tir_e
-        JSR sprite
-        LDX buts
-        LEAX 1,X
-        STX buts
-        DEC E_V,Y
-        BNE tirs_c
-        JSR tue
-        BRA tirs_s
-tirs_c  LDA #5
-        STA s_bruit
-        BRA tirs_s
-tirs_n  LEAY E_L,Y
+        BHS tir_c1
+        JSR cogne
+        LBCS tirs_s
+tir_c1  LDA tir_x
+        SUBA E_X+16,Y
+        CMPA #17
+        BHS tir_c2
+        LEAY 16,Y
+        JSR cogne
+        LBCS tirs_s
+        LEAY -16,Y
+tir_c2  LDA tir_x
+        SUBA E_X+32,Y
+        CMPA #17
+        BHS tir_c3
+        LEAY 32,Y
+        JSR cogne
+        LBCS tirs_s
+        LEAY -32,Y
+tir_c3  LDA tir_x
+        SUBA E_X+48,Y
+        CMPA #17
+        BHS tir_c4
+        LEAY 48,Y
+        JSR cogne
+        LBCS tirs_s
+        LEAY -48,Y
+tir_c4  LEAY 4*E_L,Y
         DEC reste
         BNE tirs_e
         LDD capte
@@ -1106,6 +1191,8 @@ tirs_n  LEAY E_L,Y
         BSR cap_e
         BSR cap_pos
         JSR boum
+        LDX #eff_perd
+        JSR effet
         LDA #11
         STA s_bruit
         BRA tirs_s
@@ -1131,6 +1218,38 @@ cap_e   BSR cap_pos
         CLR capte+1
         JMP sprite
 
+; le tir U est dans la colonne de l'ennemi Y ; retenue mise s'il le touche
+cogne   LDA E_ETAT,Y
+        CMPA #2
+        BLO cog_n
+        LDA E_Y,Y
+        ADDA #6
+        SUBA 1,U
+        CMPA #24
+        BHS cog_n
+        LDD ,U
+        CLR 1,U
+        LDX #tir_e
+        JSR sprite
+        LDX buts
+        LEAX 1,X
+        STX buts
+        DEC E_V,Y
+        BNE cog_b
+        BSR tue
+        BRA cog_o
+cog_b   LDX #eff_boss
+        BSR effet
+cog_o   ORCC #1
+        RTS
+cog_n   ANDCC #$FE
+        RTS
+
+; lance l'effet X
+effet   STX s_eff
+        CLR s_pas
+        RTS
+
 ; l'ennemi Y disparaît : points, éclat
 tue     LDA E_ETAT,Y
         CLR E_ETAT,Y
@@ -1140,7 +1259,15 @@ tue     LDA E_ETAT,Y
         CMPA #3
         BLO tue_p
         LDB #2                  ; en vol
-tue_p   LDA E_TYPE,Y
+tue_p   PSHS B
+        LDB E_TYPE,Y
+        ASLB
+        LDX #eff_tue
+        ABX
+        LDX ,X
+        BSR effet
+        PULS B
+        LDA E_TYPE,Y
         CMPA #2
         BEQ tue_boss
         BHI tue_d
@@ -1169,7 +1296,9 @@ tue_d   TFR Y,D
         CMPB #6
         BLS tue_d2
         LDB #6
-tue_d2  LDX #paliers
+tue_d2  LDX #eff_lib
+        JSR effet
+        LDX #paliers
         ABX
         LDA ,X
         CLRB
@@ -1181,6 +1310,8 @@ tue_boss PSHS B
         CMPY capte
         BNE tue_bn
         JSR cap_e
+        LDX #eff_lib
+        JSR effet
         LDA #1
         STA doublef
         LDA jx
@@ -1563,6 +1694,7 @@ v_ray   LDX #rayons
 v_ra    CMPA #12
         BHS v_rr
         STY capte
+        INC pris
         INC touche_j
         INC E_ETAT,Y
         BRA ray_off
@@ -1952,6 +2084,58 @@ bru_a   LDA s_bruit
         LDB s_bruit
 bru_z   LDA #9
         LDB s_bruit
+        JSR son
+; troisième voie : l'effet en cours, sinon le rayon, sinon la sirène des piqués
+        LDX s_eff
+        BEQ bru_c
+        LDD ,X
+        BNE bru_j
+        CLR s_eff
+        CLR s_eff+1
+        BRA bru_c
+bru_j   LDA #4
+        JSR son
+        INCA
+        LDB ,X
+        JSR son
+        LDA #10
+        LDB 2,X
+        JSR son
+        COM s_pas
+        BNE bru_r
+        LEAX 3,X
+        STX s_eff
+bru_r   RTS
+bru_c   LDA ray_cpt
+        BEQ bru_p
+        LDB tic
+        ANDB #7
+        ASLB
+        ASLB
+        ASLB
+        ASLB
+        ADDB #110
+        LDA #10
+        BRA bru_t
+bru_p   LDA npique
+        CMPA arrivent
+        BEQ bru_m
+        LDB tic
+        ANDB #31
+        ASLB
+        ASLB
+        ADDB #70
+        LDA #7
+bru_t   PSHS A
+        LDA #4
+        JSR son
+        INCA
+        CLRB
+        JSR son
+        PULS B
+        BRA bru_s
+bru_m   CLRB
+bru_s   LDA #10
         JMP son
 
 ; ---------- musique du titre ----------
@@ -1961,7 +2145,7 @@ mus_deb CLR mus_n
         RTS
 musique DEC mus_t
         BNE mus_e
-        LDA #9
+        LDA #7
         STA mus_t
         LDB mus_n
         LDX #chant
@@ -2042,7 +2226,7 @@ voix    PSHS X
 ; ---------- données : second morceau du programme ----------
         ORG $4000
 loin
-hauteurs FDB 0,1253,1116,994,939,836,745,664,626,558,497,469,418,395,372,332,313,249,235,209,197,186,166,157,140
+hauteurs FDB 0,1253,1116,994,939,836,745,664,626,558,497,469,418,395,372,332,313,249,235,209,197,186,166,157,140,279
 FA1     EQU 2
 SOL1    EQU 4
 LA1     EQU 6
@@ -2067,23 +2251,24 @@ RE4     EQU 42
 MI4     EQU 44
 FA4     EQU 46
 SOL4    EQU 48
-accords FCB RE2,LA2,RE3,FA3,LA3
-        FCB SIB1,FA2,SIB2,RE3,FA3
-        FCB SOL1,RE2,SOL2,SIB2,RE3
-        FCB LA1,MI2,LA2,DOD3,MI3
+SOL3    EQU 50
+accords FCB FA1,DO2,LA2,DO3,FA3
+        FCB DO2,SOL2,DO3,MI3,SOL3
         FCB RE2,LA2,RE3,FA3,LA3
+        FCB SIB1,FA2,SIB2,RE3,FA3
         FCB FA1,DO2,LA2,DO3,FA3
-        FCB SOL1,RE2,SOL2,SIB2,RE3
-        FCB LA1,MI2,LA2,DOD3,MI3
+        FCB DO2,SOL2,DO3,MI3,SOL3
+        FCB SIB1,FA2,SIB2,RE3,FA3
+        FCB FA1,DO2,LA2,DO3,FA3
 dessin_a FCB 2,3,4,3,2,4,3,4
-chant   FCB LA3,0,RE4,0,0,MI4,FA4,0
-        FCB RE4,0,0,SIB3,0,DO4,RE4,0
-        FCB SOL4,0,FA4,0,RE4,0,SIB3,0
-        FCB DOD4,0,0,MI4,0,0,LA3,0
-        FCB FA4,0,MI4,0,RE4,0,LA3,0
-        FCB DO4,0,0,LA3,0,DO4,FA4,0
-        FCB SIB3,0,RE4,0,SOL4,FA4,RE4,0
-        FCB MI4,0,DOD4,0,LA3,0,0,0
+chant   FCB LA3,0,DO4,FA4,0,DO4,FA4,0
+        FCB SOL4,0,MI4,0,DO4,0,MI4,SOL4
+        FCB FA4,0,RE4,LA3,0,RE4,FA4,0
+        FCB RE4,0,SIB3,RE4,FA4,0,RE4,0
+        FCB DO4,DO4,0,FA4,0,LA3,DO4,0
+        FCB SOL4,FA4,MI4,0,DO4,0,MI4,0
+        FCB FA4,0,RE4,0,SIB3,RE4,FA4,0
+        FCB DO4,0,LA3,DO4,FA4,0,0,0
 dessins FDB abeille,papillon,boss,abeille,papillon,boss       ; 3 à 5 : défis
 allures FDB v_abeille,v_papillon,v_boss,v_papillon
 valeurs FDB $0050,$0100,$0080,$0160          ; abeille, papillon : en place, en vol
@@ -2131,7 +2316,188 @@ grille  FCB 88,218,2,110,218,2,132,218,2,154,218,2
         FCB 44,202,1,66,202,1,88,202,1,110,202,1,132,202,1,154,202,1,176,202,1,198,202,1
         FCB 22,186,0,44,186,0,66,186,0,88,186,0,110,186,0,132,186,0,154,186,0,176,186,0,198,186,0,220,186,0
         FCB 22,170,0,44,170,0,66,170,0,88,170,0,110,170,0,132,170,0,154,170,0,176,170,0,198,170,0,220,170,0
-air     FDB 332,279,249,186,209,166,0
+; airs : stage, défi, fin de défi, sans-faute, fin de partie
+air     FDB 313,249,209,157,209,157,0
+air_d   FDB 209,166,140,209,166,105,0
+air_f   FDB 209,186,166,157,140,157,0
+air_s   FDB 157,125,105,78,105,78,0
+air_p   FDB 209,235,249,279,313,332,418,0
+; étoiles : colonne, pas, couleur sombre
+eto_x   FCB 18,62,128,194,40,106,172,238,8,84,150,216,63,131,175,250
+        FCB 1,2,3,1,2,1,3,2,3,1,2,1,2,3,1,2
+        FCB $49,$4C,$4E,$4B,$4C,$49,$4B,$4E,$4B,$4E,$49,$4C,$4E,$4C,$49,$4B
+; effets : période et volume pour deux images, puis 0
+eff_tue FDB eff_a,eff_p,eff_b,eff_a,eff_p,eff_b
+eff_a   
+        FDB 130
+        FCB 12
+        FDB 100
+        FCB 11
+        FDB 160
+        FCB 9
+        FDB 220
+        FCB 6
+        FDB 0
+eff_p   
+        FDB 220
+        FCB 12
+        FDB 170
+        FCB 12
+        FDB 260
+        FCB 10
+        FDB 340
+        FCB 7
+        FDB 420
+        FCB 4
+        FDB 0
+eff_b   
+        FDB 400
+        FCB 13
+        FDB 300
+        FCB 13
+        FDB 500
+        FCB 13
+        FDB 380
+        FCB 12
+        FDB 620
+        FCB 11
+        FDB 480
+        FCB 9
+        FDB 760
+        FCB 7
+        FDB 900
+        FCB 4
+        FDB 0
+eff_boss
+        FDB 60
+        FCB 12
+        FDB 75
+        FCB 10
+        FDB 60
+        FCB 7
+        FDB 75
+        FCB 4
+        FDB 0
+eff_perd
+        FDB 200
+        FCB 12
+        FDB 260
+        FCB 12
+        FDB 340
+        FCB 11
+        FDB 450
+        FCB 10
+        FDB 600
+        FCB 8
+        FDB 800
+        FCB 5
+        FDB 0
+eff_lib 
+        FDB 209
+        FCB 12
+        FDB 209
+        FCB 10
+        FDB 166
+        FCB 12
+        FDB 166
+        FCB 10
+        FDB 140
+        FCB 12
+        FDB 140
+        FCB 10
+        FDB 105
+        FCB 13
+        FDB 105
+        FCB 11
+        FDB 105
+        FCB 8
+        FDB 105
+        FCB 4
+        FDB 0
+eff_pris
+        FDB 210
+        FCB 12
+        FDB 164
+        FCB 12
+        FDB 238
+        FCB 12
+        FDB 192
+        FCB 12
+        FDB 266
+        FCB 11
+        FDB 220
+        FCB 11
+        FDB 294
+        FCB 11
+        FDB 248
+        FCB 11
+        FDB 322
+        FCB 10
+        FDB 276
+        FCB 10
+        FDB 350
+        FCB 10
+        FDB 304
+        FCB 10
+        FDB 378
+        FCB 9
+        FDB 332
+        FCB 9
+        FDB 406
+        FCB 9
+        FDB 360
+        FCB 9
+        FDB 434
+        FCB 8
+        FDB 388
+        FCB 8
+        FDB 462
+        FCB 8
+        FDB 416
+        FCB 8
+        FDB 0
+eff_mort
+        FDB 180
+        FCB 13
+        FDB 305
+        FCB 13
+        FDB 270
+        FCB 12
+        FDB 395
+        FCB 12
+        FDB 360
+        FCB 11
+        FDB 485
+        FCB 11
+        FDB 450
+        FCB 10
+        FDB 575
+        FCB 10
+        FDB 540
+        FCB 9
+        FDB 665
+        FCB 9
+        FDB 630
+        FCB 8
+        FDB 755
+        FCB 8
+        FDB 720
+        FCB 7
+        FDB 845
+        FCB 7
+        FDB 810
+        FCB 6
+        FDB 935
+        FCB 6
+        FDB 900
+        FCB 5
+        FDB 1025
+        FCB 5
+        FDB 990
+        FCB 4
+        FDB 1115
+        FCB 4
+        FDB 0
 
 t_titre FCC "SQ GALAGA",0
 t_perdu FCC "GAME OVER",0
