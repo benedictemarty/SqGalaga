@@ -2,6 +2,8 @@
 ; SQ GALAGA, clone de Galaga pour le Squale d'Apollo 7 (6809, 1984).
 ; ---------- réglages ----------
 NENN    EQU 32                  ; ennemis d'un front : 4 boss, 8 papillons, 20 abeilles
+NDEF    EQU 40                  ; ennemis d'un défi : cinq vagues de huit
+NTOP    EQU 5
 NTIR    EQU 2
 NGOU    EQU 4
 NECL    EQU 3
@@ -30,7 +32,7 @@ E_L     EQU 16
 
 ; ---------- variables : en page 0, l'adressage court les rend plus rapides ----------
         ORG 0
-record  RMB 3
+record  RMB NTOP*6              ; tableau : score sur trois octets, initiales ; le premier est le record
 hasard  RMB 1
 vies    RMB 1
 mus_n   RMB 1
@@ -50,7 +52,18 @@ npique  RMB 1
 arrivent RMB 1
 escorte RMB 1
 abattus RMB 1
-en_vol  RMB 1
+nenn    RMB 1                   ; NENN, ou NDEF pendant un défi
+vague   RMB 5                   ; défi : ennemis encore à abattre dans chaque vague
+tires   RMB 2                   ; tirs partis, tirs au but
+buts    RMB 2
+nbv     RMB 2
+nesc    RMB 1
+page    RMB 1                   ; titre : 0 mode d'emploi, 1 meilleurs scores
+page_t  RMB 1
+sa_p    RMB 2                   ; saisie : place dans le tableau, lettre, répétition
+sa_n    RMB 1
+sa_t    RMB 1
+ligne   RMB 17
 reste   RMB 1
 change  RMB 1
 taille  RMB 1
@@ -63,7 +76,7 @@ ray_b   RMB 2
 tir_t   RMB NTIR*2
 gou_t   RMB NGOU*2
 ecl_t   RMB NECL*3
-ennemis RMB NENN*E_L
+ennemis RMB NDEF*E_L
 var_fin
 
         INCLUDE "../build/depart.inc"
@@ -83,8 +96,12 @@ jeu     ORCC #$50
 jeu_v   CLR ,X+
         CMPX #var_fin
         BNE jeu_v
-        LDA #$10
-        STA record+1
+        LDX #top_def
+        LDY #record
+jeu_t   LDA ,X+
+        STA ,Y+
+        CMPY #record+NTOP*6
+        BNE jeu_t
         LDA #73
         STA hasard
         JSR prepare
@@ -110,27 +127,21 @@ titre_t LDA ,Y+
         LDX ,Y++
         JSR texte
         BRA titre_t
-titre_d LDX #abeille
-        LDD #$3C97
-        JSR sprite
-        LDX #papillon
-        LDB #131
-        JSR sprite
-        LDX #boss
-        LDB #111
-        JSR sprite
-        LDX #record
+titre_d LDX #record
         LDA #126
         LDB #16
         JSR nombre
+        CLR page_t
         JSR mus_deb
 titre_l JSR trame
         JSR musique
+        JSR feuille
         JSR touches
         BITA #T_TIR
         BNE titre_l
 titre_a JSR trame
         JSR musique
+        JSR feuille
         INC hasard
         JSR touches
         BITA #T_TIR
@@ -144,6 +155,10 @@ partie  CLR score
         CLR capte
         CLR capte+1
         CLR doublef
+        CLR tires
+        CLR tires+1
+        CLR buts
+        CLR buts+1
         LDA #3
         STA vies
 
@@ -175,18 +190,16 @@ boucle  JSR trame
         LBNE boucle
         LDA front
         ANDA #3
-        CMPA #3
+        CMPA #2
         LBEQ prime
 
-; front dissipé : 50 points de bonus, stage suivant
-        LDA #$50
-        JSR points
+; front dissipé : stage suivant
         INC front
         LBNE nouveau
         DEC front
         LBRA nouveau
 
-; fin d'un défi : dix points de plus par ennemi touché, 500 pour un sans-faute
+; fin d'un défi : cent points de plus par ennemi touché, ou 10 000 pour un sans-faute
 prime   JSR silence
         LDA #$22
         STA taille
@@ -194,43 +207,52 @@ prime   JSR silence
         STA couleur
         LDX #t_prime
         LDA #62
-        LDB #140
+        LDB #150
         JSR texte
-        LDA #$11
-        STA taille
+        LDB abattus
+        JSR bcd
+        LDU #ligne
+        JSR deux_c
+        LDD #$3000              ; « 00 » viendra après, pour le bonus en centaines
+        STD 1,U
+        CLR ,U
+        LDX #ligne
+        LDA #170
+        LDB #150
+        JSR texte
+        LDA #JAUNE
+        STA couleur
         LDA abattus
-        CMPA #10
-        BLO pri_u
-        ADDA #6
-pri_u   STA reste
-        LDX #reste
-        LDA #178
-        LDB #144
-        JSR deux
+        CMPA #NDEF
+        BEQ pri_s
         LDB abattus
         BEQ pri_f
-pri_l   PSHS B
-        LDA #$10
-        JSR points
-        PULS B
-        DECB
-        BNE pri_l
-        LDA abattus
-        CMPA #NENN
-        BNE pri_f
-        LDX #t_sans
-        LDA #68
+        JSR bcd
+        CLRB
+        JSR ptsd
+        LDA #'0
+        STA ligne+2
+        LDX #t_bonus
+        LDA #62
         LDB #115
         JSR texte
-        LDB #10
-pri_s   PSHS B
-        LDA #$50
-        JSR points
-        PULS B
-        DECB
-        BNE pri_s
-pri_f   JSR affiche
-        LDB #90
+        LDX #ligne
+        LDA #158
+        LDB #115
+        JSR texte
+        BRA pri_f
+pri_s   LDD #$5000
+        JSR ptsd
+        LDD #$5000
+        JSR ptsd
+        LDX #t_sans
+        LDA #20
+        LDB #115
+        JSR texte
+pri_f   LDA #$11
+        STA taille
+        JSR affiche
+        LDB #120
 pri_t   JSR trame
         DECB
         BNE pri_t
@@ -264,40 +286,371 @@ blesse1 JSR trame
         JSR rappel
         LBRA reprend
 
-perdu   JSR affiche
-        JSR silence
-        JSR garde
+perdu   JSR silence
+        JSR efface
         LDA #$22
         STA taille
         LDA #ROUGE
         STA couleur
         LDX #t_perdu
-        LDA #72
-        LDB #120
+        LDA #74
+        LDB #170
         JSR texte
         LDA #$11
         STA taille
-        LDB #100
+        LDA #BLANC
+        STA couleur
+        LDX #t_bilan
+        LDA #74
+        LDB #130
+        JSR texte
+        LDX #t_buts
+        LDA #74
+        LDB #110
+        JSR texte
+        LDX #t_prec
+        LDA #74
+        LDB #90
+        JSR texte
+        LDX #t_scor
+        LDA #74
+        LDB #60
+        JSR texte
+        LDD tires
+        BSR bilan
+        LDB #130
+        JSR texte
+        LDD buts
+        BSR bilan
+        LDB #110
+        JSR texte
+        BSR rapport
+        BSR bilan
+        LDB #90
+        JSR texte
+        LDX #score
+        LDA #146
+        LDB #60
+        JSR nombre
+        LDB #200
 perdu_p JSR trame
         DECB
         BNE perdu_p
+        JSR classe
         LBRA titre
 
-garde   LDX #score
-        LDU #record
-        LDB #3
-garde_c LDA ,X+
-        CMPA ,U+
-        BHI garde_r
-        BLO garde_f
+; D en quatre chiffres dans « ligne » ; rend le texte dans X et sa colonne dans A
+bilan   CMPD #9999
+        BLS bil_1
+        LDD #9999
+bil_1   STD nbv
+        LDX #ligne
+        LDY #dix
+bil_c   LDB #'0
+        STB ,X
+bil_s   LDD nbv
+        SUBD ,Y
+        BLO bil_n
+        STD nbv
+        INC ,X
+        BRA bil_s
+bil_n   LEAX 1,X
+        LEAY 2,Y
+        CMPY #dix+8
+        BNE bil_c
+        CLR ,X
+        LDX #ligne-1
+        LDB #3                  ; pas de zéros devant
+bil_z   LEAX 1,X
+        LDA ,X
+        CMPA #'0
+        BNE bil_f
+        LDA #32
+        STA ,X
         DECB
-        BNE garde_c
-garde_f RTS
-garde_r LDD score
-        STD record
-        LDA score+2
-        STA record+2
+        BNE bil_z
+bil_f   LDX #ligne
+        LDA #158
         RTS
+
+; tirs au but pour cent tirs, dans D ; les deux nombres sont d'abord ramenés sous 512
+rapport LDD tires
+        BEQ rap_r
+rap_1   CMPD #512
+        BLO rap_2
+        LSR tires
+        ROR tires+1
+        LSR buts
+        ROR buts+1
+        LDD tires
+        BRA rap_1
+rap_2   LDA buts+1
+        LDB #100
+        MUL
+        TST buts
+        BEQ rap_3
+        ADDA #100
+rap_3   LDX #0
+rap_4   SUBD tires
+        BLO rap_5
+        LEAX 1,X
+        BRA rap_4
+rap_5   TFR X,D
+rap_r   RTS
+
+; ---------- meilleurs scores ----------
+; si le score entre au tableau : il s'y range et le joueur signe
+classe  LDY #record
+        LDB #NTOP
+cla_l   LDX score
+        CMPX ,Y
+        BHI cla_i
+        BLO cla_n
+        LDA score+2
+        CMPA 2,Y
+        BHI cla_i
+cla_n   LEAY 6,Y
+        DECB
+        BNE cla_l
+        RTS
+cla_i   STY sa_p
+        LDX #record+NTOP*6-6
+cla_d   CMPX sa_p
+        BEQ cla_p
+        LDD -6,X
+        STD ,X
+        LDD -4,X
+        STD 2,X
+        LDD -2,X
+        STD 4,X
+        LEAX -6,X
+        BRA cla_d
+cla_p   LDD score
+        STD ,Y
+        LDA score+2
+        LDB #'A
+        STD 2,Y
+        LDA #'A
+        STD 4,Y
+        LDA #1                  ; le titre montrera d'abord le tableau
+        STA page
+; trois initiales : gauche et droite changent la lettre, tir la valide
+        JSR efface
+        LDA #$22
+        STA taille
+        LDA #CYAN
+        STA couleur
+        LDX #t_ini
+        LDA #50
+        LDB #190
+        JSR texte
+        LDA #$11
+        STA taille
+        LDA #VERT
+        STA couleur
+        LDX #t_inh
+        LDA #23
+        LDB #50
+        JSR texte
+        CLR sa_n
+sai_b   LDA #JAUNE
+        BSR lettre
+sai_r   JSR trame
+        JSR touches
+        BITA #T_TIR
+        BNE sai_r
+sai_l   JSR trame
+        JSR touches
+        BITA #T_TIR
+        BNE sai_v
+        ANDA #T_GAUCHE+T_DROITE
+        BNE sai_t
+        CLR sa_t
+        BRA sai_l
+sai_t   TST sa_t
+        BEQ sai_c
+        DEC sa_t
+        BRA sai_l
+sai_c   LDB #8
+        STB sa_t
+        BSR sai_x
+        LDB ,X
+        BITA #T_GAUCHE
+        BNE sai_g
+        INCB
+        CMPB #'Z
+        BLS sai_o
+        LDB #'A
+        BRA sai_o
+sai_g   DECB
+        CMPB #'A
+        BHS sai_o
+        LDB #'Z
+sai_o   STB ,X
+        LDA #JAUNE
+        BSR lettre
+        BRA sai_l
+sai_v   LDA #BLANC
+        BSR lettre
+        INC sa_n
+        LDA sa_n
+        CMPA #3
+        BNE sai_b
+        RTS
+sai_x   LDX sa_p
+        LEAX 3,X
+        LDB sa_n
+        ABX
+        RTS
+; la lettre en cours, couleur A, sur un pavé noir
+lettre  STA couleur
+        BSR sai_x
+        LDA sa_n
+        LDB #40
+        MUL
+        ADDB #78
+        JSR attente
+        CLR XH
+        STB XL
+        LDA #110
+        STA YL
+        LDA #$44
+        STA CSIZE
+        LDA #NOIR
+        STA REG1
+        LDA #$0A
+        STA EF
+        JSR attente
+        CLR XH
+        STB XL
+        LDA couleur
+        STA REG1
+        LDA ,X
+        STA EF
+        RTS
+
+; ---------- feuilles du titre ----------
+; à chaque image du titre : six lignes, effacées puis écrites une par une pour ne pas gêner la musique ; la feuille change toutes les 256 images
+feuille LDB page_t
+        INC page_t
+        BNE feu_1
+        LDA page
+        EORA #1
+        STA page
+feu_1   CMPB #12
+        BHS feu_r
+        LSRB
+        BCS feu_e
+        LDX #feu_y
+        ABX
+        JSR attente
+        CLR XH
+        LDA ,X
+        SUBA #2
+        STA YL
+        LDA #NOIR
+        STA REG1
+        LDA #$E4                ; quatre pavés de 56 x 16
+        STA CSIZE
+        LDA #16
+feu_p   JSR attente
+        CLR XH
+        STA XL
+        LDB #$0B
+        STB EF
+        ADDA #56
+        CMPA #240
+        BNE feu_p
+feu_r   RTS
+feu_e   LDX #feu_y
+        ABX
+        LDA ,X
+        STA nesc                ; ligne d'écran
+        TST page
+        BNE feu_s
+        LDA #6
+        MUL
+        LDX #feu_a
+        ABX
+        LDA ,X
+        STA couleur
+        PSHS X
+        LDA 1,X
+        LDB nesc
+        LDX 2,X
+        JSR texte
+        PULS X
+        LDX 4,X
+        BEQ feu_r
+        LDB nesc
+        ADDB #10
+        LDA #60
+        JMP sprite
+feu_s   TSTB
+        BNE feu_t
+        LDA #CYAN
+        STA couleur
+        LDX #t_top
+        LDA #77
+        LDB nesc
+        JMP texte
+feu_t   LDA #BLANC
+        CMPB #1
+        BNE feu_b
+        LDA #JAUNE
+feu_b   STA couleur
+        LDU #ligne
+        TFR B,A
+        ADDA #'0
+        STA ,U+
+        DECB
+        LDA #6
+        MUL
+        LDX #record
+        ABX
+        LDA #32
+        STA ,U+
+        STA ,U+
+        LDA 3,X
+        STA ,U+
+        LDD 4,X
+        STD ,U++
+        LDA #32
+        STA ,U+
+        STA ,U+
+        LDA ,X
+        BSR deux_c
+        LDA 1,X
+        BSR deux_c
+        LDA 2,X
+        BSR deux_c
+        CLR ,U
+        LDX #ligne
+        LDA #86
+        LDB nesc
+        JMP texte
+; les deux chiffres de A vers U
+deux_c  PSHS A
+        LSRA
+        LSRA
+        LSRA
+        LSRA
+        ADDA #'0
+        STA ,U+
+        PULS A
+        ANDA #15
+        ADDA #'0
+        STA ,U+
+        RTS
+; B, moins de cent, en décimal dans A
+bcd     CLRA
+        TSTB
+        BEQ bcd_r
+bcd_l   ADDA #1
+        DAA
+        DECB
+        BNE bcd_l
+bcd_r   RTS
 
 ; ---------- pause et abandon ----------
 pause   JSR silence
@@ -317,7 +670,7 @@ pau_l   JSR trame
         JSR son
         LBRA boucle
 abandon BSR lache
-        BSR garde
+        JSR classe
         LBRA titre
 pau_m   STA couleur
         LDX #t_pause
@@ -346,20 +699,33 @@ commande LDA #$BF
 
 ; ---------- mise en place ----------
 ; grille fixe de 32 ennemis, types lus dans la table
-forme   LDY #ennemis
+forme   LDA #NENN
+        LDB front
+        ANDB #3
+        CMPB #2
+        BNE forme_n
+        LDA #NDEF
+forme_n STA nenn
+        LDD #$0808
+        STD vague
+        STD vague+2
+        STB vague+4
+        LDY #ennemis
         LDU #grille
         CLRB
+        STB vivants
 forme_l LDA #1
         STA E_ETAT,Y
         CLR E_OY,Y
-        BSR route
+        CLR E_CIB,Y
+        JSR route
         LDA ,U+
         STA E_HX,Y
         LDA ,U+
         STA E_HY,Y
-        LDA front
-        ANDA #3
-        CMPA #3
+        LDA E_TYPE,Y            ; défi : allure donnée par « route »
+        LDB nenn
+        CMPB #NDEF
         BEQ forme_3
         LDA ,U
 forme_3 LEAU 1,U
@@ -369,10 +735,10 @@ forme_3 LEAU 1,U
         LDA #1
 forme_2 STA E_V,Y
         LEAY E_L,Y
-        INCB
-        CMPB #NENN
+        INC vivants
+        LDB vivants
+        CMPB nenn
         BNE forme_l
-        STB vivants
         CLR abattus
         CLR touche_j
         LDA #117
@@ -381,6 +747,9 @@ forme_2 STA E_V,Y
 
 ; trajectoire d'arrivée de l'ennemi numéro B, par escadrilles de quatre
 route   PSHS B,X
+        LDA nenn
+        CMPA #NDEF
+        BEQ defi
         ANDB #3
         LDA #5
         MUL
@@ -406,6 +775,49 @@ route   PSHS B,X
         LSRB
         BCC rou_1
         INC E_M,Y
+        BRA rou_1
+; défi : la vague donne la trajectoire et l'allure ; sa seconde moitié vole en miroir, ou à la suite si le bit 7 est mis
+defi    ANDB #3
+        LDA #5
+        MUL
+        STB E_T,Y
+        LDA ,S
+        LSRA
+        LSRA
+        LSRA
+        PSHS A
+        LDB #55
+        MUL
+        ADDB E_T,Y
+        STB E_T,Y
+        LDA front
+        LSRA
+        LSRA
+        ANDA #3
+        LDB #10
+        MUL
+        ADDB ,S
+        ADDB ,S+
+        LDX #defis
+        ABX
+        LDA 1,X
+        STA E_TYPE,Y
+        LDB ,X
+        LDA ,S
+        BITA #4
+        BEQ def_1
+        TSTB
+        BMI def_s
+        EORB #1
+        BRA def_1
+def_s   LDA E_T,Y
+        ADDA #20
+        STA E_T,Y
+def_1   ANDB #$7F
+        CLR E_M,Y
+        LSRB
+        BCC rou_1
+        INC E_M,Y
 rou_1   ASLB
         ASLB
         LDX #vols
@@ -419,17 +831,16 @@ rou_2   STD E_X,Y
         LDD 2,X
         STD E_P,Y
         CLR E_N,Y
-        LDB front
-        ANDB #3
+        LDB nenn
         LDA #4
-        CMPB #3
+        CMPB #NDEF
         BNE rou_3
         CLRA
 rou_3   STA E_S,Y
         PULS B,X,PC
 
 rappel  LDY #ennemis
-        LDB #NENN
+        LDB nenn
 rappel1 LDA E_ETAT,Y
         CMPA #3
         BLO rappel2
@@ -464,7 +875,7 @@ ann_v   ADDA #'0
         LDX #t_stage
         LDA front
         ANDA #3
-        CMPA #3
+        CMPA #2
         BNE ann_x
         LDX #t_calme
 ann_x   LDA #80
@@ -500,7 +911,7 @@ decor_v STA ,X+
         STA ray_b
         STA ray_b+1
         LDY #ennemis
-        LDB #NENN
+        LDB nenn
 decor_e CLR E_OY,Y
         LEAY E_L,Y
         DECB
@@ -592,7 +1003,8 @@ jou_c   TST 1,X
         DECB
         BNE jou_c
         BRA jou_e
-jou_n   LDA jx
+jou_n   BSR jou_x
+        LDA jx
         ADDA #7
         LDB #YJOU+7
         STD ,X
@@ -611,7 +1023,8 @@ jou_d2  TST 1,X
         DECB
         BNE jou_d2
         BRA jou_e
-jou_n2  LDA jx
+jou_n2  BSR jou_x
+        LDA jx
         ADDA #LDBL+7
         LDB #YJOU+7
         STD ,X
@@ -619,6 +1032,11 @@ jou_n2  LDA jx
         JSR sprite
 jou_e   RTS
 jou_r   RTS
+jou_x   PSHS X
+        LDX tires
+        LEAX 1,X
+        STX tires
+        PULS X,PC
 
 ; ---------- tirs du fighter ----------
 tirs    LDU #tir_t
@@ -634,7 +1052,7 @@ tirs_l  PSHS B
         LDX #tir_g0
         JSR sprite
         LDY #ennemis
-        LDB #NENN
+        LDB nenn
         STB reste
 tirs_e  LDA E_ETAT,Y
         CMPA #2
@@ -653,6 +1071,9 @@ tirs_e  LDA E_ETAT,Y
         CLR 1,U
         LDX #tir_e
         JSR sprite
+        LDX buts
+        LEAX 1,X
+        STX buts
         DEC E_V,Y
         BNE tirs_c
         JSR tue
@@ -712,29 +1133,54 @@ cap_e   BSR cap_pos
 
 ; l'ennemi Y disparaît : points, éclat
 tue     LDA E_ETAT,Y
-        STA en_vol
         CLR E_ETAT,Y
         DEC vivants
         INC abattus
-        LDB E_TYPE,Y
-        CMPB #2
-        BEQ tue_boss
-        LDX #valeurs
-        LDA B,X
-        JSR points
-        CMPB #3
-        BEQ tue_v
-        LDA en_vol
+        CLRB
         CMPA #3
-        BLO tue_v
-        LDB E_TYPE,Y
+        BLO tue_p
+        LDB #2                  ; en vol
+tue_p   LDA E_TYPE,Y
+        CMPA #2
+        BEQ tue_boss
+        BHI tue_d
+        ASLA
+        ASLA
+        PSHS A
+        ADDB ,S+
         LDX #valeurs
-        LDA B,X
-        JSR points
+tue_a   ABX
+        LDD ,X
+        JSR ptsd
+        LBRA tue_v
+; défi : cent points, et une prime si toute la vague est abattue
+tue_d   TFR Y,D
+        SUBD #ennemis
+        ASLB
+        ROLA
+        LDX #vague
+        TFR A,B
+        ABX
+        DEC ,X
+        BNE tue_d1
+        LDB front
+        LSRB
+        LSRB
+        CMPB #6
+        BLS tue_d2
+        LDB #6
+tue_d2  LDX #paliers
+        ABX
+        LDA ,X
+        CLRB
+        JSR ptsd
+tue_d1  LDD #$0100
+        JSR ptsd
         BRA tue_v
-tue_boss CMPY capte
+tue_boss PSHS B
+        CMPY capte
         BNE tue_bn
-        BSR cap_e
+        JSR cap_e
         LDA #1
         STA doublef
         LDA jx
@@ -745,21 +1191,32 @@ tue_boss CMPY capte
         JSR sprite
         LDA #237-LDBL
         STA jx
-tue_bn  LDA #$50              ; boss : 150 en formation (3×50)
-        JSR points
-        LDA #$50
-        JSR points
-        LDA #$50
-        JSR points
-        LDA en_vol
+tue_bn  PULS B
+        LDX #val_boss
+        TSTB
+        BEQ tue_a
+        CLR nesc                ; en vol, il vaut plus si ses escortes plongent encore
+        TFR Y,D
+        ORB #1
+        LDX #ennemis+4*E_L      ; les huit papillons
+        LDA #8
+        STA reste
+tue_x   LDA E_ETAT,X
         CMPA #3
-        BLO tue_v
-        LDA #$50               ; en vol : 300 au total (3×50 de plus)
-        JSR points
-        LDA #$50
-        JSR points
-        LDA #$50
-        JSR points
+        BEQ tue_y
+        CMPA #5
+        BNE tue_z
+tue_y   CMPB E_CIB,X
+        BNE tue_z
+        INC nesc
+tue_z   LEAX E_L,X
+        DEC reste
+        BNE tue_x
+        LDB nesc
+        INCB
+        ASLB
+        LDX #val_boss
+        LBRA tue_a
 tue_v   LDA #11
         STA s_bruit
         CMPY ray_b
@@ -855,7 +1312,7 @@ rang_r  RTS
 piques  CLR npique
         CLR arrivent
         LDY #ennemis
-        LDB #NENN
+        LDB nenn
 piq_l   PSHS B
         LDA E_ETAT,Y
         BEQ piq_s
@@ -1178,11 +1635,16 @@ att_b   LDB #7
         LDA E_TYPE,Y
         CMPA #2
         BNE att_1
-        INC escorte
+        TFR Y,D                 ; ce qui désigne ce boss dans E_CIB de ses papillons, jamais nul
+        ORB #1
+        STB escorte
         BSR escort
         BSR escort
         BRA att_r
-att_1   LDA front
+att_1   CMPA #1
+        BNE att_2
+        CLR E_CIB,Y
+att_2   LDA front
         BEQ att_r
         BSR escort
 att_r   RTS
@@ -1219,6 +1681,10 @@ esc_l   LEAY E_L,Y
         CMPA #1
         BNE esc_l
 esc_o   BSR lance
+        LDA E_TYPE,Y
+        BEQ esc_n
+        LDA escorte
+        STA E_CIB,Y
 esc_n   PULS Y
         RTS
 
@@ -1305,11 +1771,14 @@ alea    LDA hasard
         RTS
 
 ; ---------- points et affichage ----------
-points  ADDA score+2
+; ajoute D, quatre chiffres décimaux, au score
+ptsd    PSHS A
+        TFR B,A
+        ADDA score+2
         DAA
         STA score+2
-        LDA score+1
-        ADCA #0
+        PULS A
+        ADCA score+1
         DAA
         STA score+1
         LDA score
@@ -1615,9 +2084,12 @@ chant   FCB LA3,0,RE4,0,0,MI4,FA4,0
         FCB DO4,0,0,LA3,0,DO4,FA4,0
         FCB SIB3,0,RE4,0,SOL4,FA4,RE4,0
         FCB MI4,0,DOD4,0,LA3,0,0,0
-dessins FDB abeille,papillon,boss,abeille
+dessins FDB abeille,papillon,boss,abeille,papillon,boss       ; 3 à 5 : défis
 allures FDB v_abeille,v_papillon,v_boss,v_papillon
-valeurs FCB $50,$80,$00,$10
+valeurs FDB $0050,$0100,$0080,$0160          ; abeille, papillon : en place, en vol
+val_boss FDB $0150,$0400,$0800,$1600         ; boss : en place, en vol seul, avec une ou deux escortes
+paliers FCB $10,$10,$15,$15,$20,$20,$30      ; vague entière abattue, en centaines, selon le défi
+dix     FDB 1000,100,10,1
 ; trajectoires
 vols    FCB 0,90
         FDB vol_a
@@ -1627,10 +2099,27 @@ vols    FCB 0,90
         FDB vol_c
         FCB 60,236
         FDB vol_d
+        FCB 96,236
+        FDB vol_e
+        FCB 0,80
+        FDB vol_f
+        FCB 120,236
+        FDB vol_g
+        FCB 0,220
+        FDB vol_h
 vol_a   FCB 12,5,1,8,4,4,6,0,5,6,-4,3,6,-4,-3,5,0,-5,6,4,-3,8,5,3,0
 vol_b   FCB 12,0,-5,10,4,-4,10,5,0,6,4,4,0
 vol_c   FCB 12,5,2,8,4,5,8,5,0,8,4,-5,15,5,3,0
 vol_d   FCB 16,0,-5,8,4,-4,10,5,0,8,4,4,16,3,5,0
+vol_e   FCB 10,0,-6,6,4,-5,6,6,0,5,4,5,5,0,6,5,-4,3,8,-6,0,9,-6,-3,9,-6,0,0
+vol_f   FCB 16,6,0,5,5,4,5,2,6,5,-2,6,5,-5,4,5,-5,-4,4,0,-6,5,5,-3,12,6,5,8,6,5,4,6,0,0
+vol_g   FCB 9,6,-5,18,-6,-4,9,6,-4,10,6,4,10,6,6,0
+vol_h   FCB 14,6,-1,6,4,-5,6,0,-6,5,-4,-5,5,-5,0,5,-4,5,5,0,6,8,6,5,24,6,0,1,5,0,0
+; défis : pour chaque vague, deux fois la trajectoire (+ 1 en miroir, + 128 à la suite), puis l'allure
+defis   FCB 8,3,10,4,132,3,133,3,12,5
+        FCB 10,3,12,4,142,3,143,3,8,5
+        FCB 12,4,14,3,132,3,133,4,10,5
+        FCB 14,3,8,4,138,3,139,4,12,5
 virage  FCB 3,2,3,3,4,0,3,4,-3,3,1,-5,0
 ; huit escadrilles par forme de front
 routes  FCB 0,2,4,6,1,3,5,7
@@ -1648,8 +2137,26 @@ t_titre FCC "SQ GALAGA",0
 t_perdu FCC "GAME OVER",0
 t_stage FCC "STAGE 00",0
 t_calme FCC "DEFI",0
-t_prime FCC "TOUCHES :",0
-t_sans  FCC "SANS FAUTE : 500 !",0
+t_prime FCC "TOUCHES",0
+t_bonus FCC "BONUS",0
+t_sans  FCC "SANS FAUTE ! 10000",0
+t_bilan FCC "TIRS",0
+t_buts  FCC "AU BUT",0
+t_prec  FCC "PRECISION         %",0
+t_scor  FCC "SCORE",0
+t_ini   FCC "VOS INITIALES",0
+t_inh   FCC "FLECHES : LETTRE   ESPACE : VALIDER",0
+t_top   FCC "MEILLEURS SCORES",0
+top_def FCB 0,$10,0
+        FCC "SQG"
+        FCB 0,8,0
+        FCC "SQG"
+        FCB 0,6,0
+        FCC "SQG"
+        FCB 0,4,0
+        FCC "SQG"
+        FCB 0,2,0
+        FCC "SQG"
 t_haut  FCC "SCORE        RECORD",0
 t_1     FCC "DETRUISEZ LES ESCADRILLES ENNEMIES",0
 t_a     FCC "ABEILLE  50  PLONGE DROIT",0
@@ -1661,19 +2168,20 @@ t_s     FCC "TIREZ POUR COMMENCER",0
 t_r     FCC "RECORD",0
 t_pause FCC "PAUSE   P : REPRENDRE   ECHAP : FINIR",0
 t_drp   FCC "00",0
-aide    FCB CYAN,20,180
-        FDB t_1
-        FCB BLANC,80,141
-        FDB t_a
-        FCB BLANC,80,121
-        FDB t_p
-        FCB BLANC,80,101
-        FDB t_b
-        FCB VERT,26,78
-        FDB t_k
-        FCB VERT,29,64
-        FDB t_j
-        FCB JAUNE,68,32
+feu_y   FCB 180,141,121,101,80,62
+feu_a   FCB CYAN,20
+        FDB t_1,0
+        FCB BLANC,80
+        FDB t_a,abeille
+        FCB BLANC,80
+        FDB t_p,papillon
+        FCB BLANC,80
+        FDB t_b,boss
+        FCB VERT,26
+        FDB t_k,0
+        FCB VERT,29
+        FDB t_j,0
+aide    FCB JAUNE,68,32
         FDB t_s
         FCB BLANC,84,16
         FDB t_r

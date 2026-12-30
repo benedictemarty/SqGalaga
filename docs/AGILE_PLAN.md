@@ -78,14 +78,14 @@ Construction sans avertissement, `make tests` réussi, documentation et journal 
 | Images manquées sous 10 % | fait : 5 %, au lieu de 13 % |
 | Tests : mémoire sale à l'allumage, partie lancée depuis la cassette, front intact après un vol | fait |
 
-## Sprint 7, version 0.7.0 : Challenging Stage fidèle et scoring
+## Sprint 7, version 0.7.0 (2026-12-30) : terminé
 
 | Histoire | État |
 |---|---|
-| US-29 Challenging Stage aux stages 3, 7, 11, 15… : 40 ennemis chorégraphiés sans tirer | à faire |
-| US-30 Écran de résultat : NUMBER OF HITS, HIT RATIO, bonus par palier | à faire |
-| US-31 Scoring fidèle : abeille 50/100, papillon 80/160, Boss 150/400 | à faire |
-| US-32 Tableau des scores TOP 5 avec saisie d'initiales | à faire |
+| US-29 Challenging Stage aux stages 3, 7, 11, 15… : 40 ennemis chorégraphiés sans tirer | fait |
+| US-30 Écran de résultat : NUMBER OF HITS, HIT RATIO, bonus par palier | fait |
+| US-31 Scoring fidèle : abeille 50/100, papillon 80/160, Boss 150/400 | fait, et 800 ou 1600 avec escortes |
+| US-32 Tableau des scores TOP 5 avec saisie d'initiales | fait |
 
 ## Sprint 8, version 0.8.0 : polish et son
 

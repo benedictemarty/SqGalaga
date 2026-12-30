@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: EUPL-1.2
-# make | make run | make run-cassette | make -j4 tests | make clean
+# make | make run | make run-cassette | make -j5 tests | make clean
 # la copie réservée à Tourmente si elle existe, sinon le dossier habituel
 PHOSQUALE ?= $(firstword $(wildcard ../Phosquale-tourmente) ../Phosquale)
 CC ?= cc
@@ -11,7 +11,7 @@ COEUR := systeme machine bootrom cpu/m6809 video/ef9365 audio/ay8910 io/pia6821 
 COEURO := $(COEUR:%=$(B)/phosquale/%.o) $(B)/phosquale/moniteur.o
 LIBS := $(B)/depart.inc $(B)/sprites.inc $(B)/outils.inc
 
-.PHONY: all run run-cassette tests test_regles test_capture test_joueur test_cassette clean
+.PHONY: all run run-cassette tests test_regles test_capture test_defis test_joueur test_cassette clean
 all: $(B)/tourmente.rom $(B)/tourmente.wav
 $(B)/%.inc: $(PHOSQUALE)/exemples/%.inc
 	@mkdir -p $(B)
@@ -52,9 +52,9 @@ $(B)/phosquale/%.o: $(PHOSQUALE)/src/%.c
 	$(CC) $(CFLAGS) -c -o $@ $<
 $(B)/test_tourmente: tests/test_tourmente.c $(COEURO)
 	$(CC) $(CFLAGS) -I$(PHOSQUALE)/tests -o $@ $^ -lm -lpthread
-# quatre parties indépendantes : make -j4 tests les lance ensemble
-tests: test_regles test_capture test_joueur test_cassette
-test_regles test_capture test_joueur test_cassette: test_%: $(B)/test_tourmente $(B)/tourmente.rom $(B)/tourmente.wav
+# cinq parties indépendantes : make -j5 tests les lance ensemble
+tests: test_regles test_capture test_defis test_joueur test_cassette
+test_regles test_capture test_defis test_joueur test_cassette: test_%: $(B)/test_tourmente $(B)/tourmente.rom $(B)/tourmente.wav
 	$< $(B)/tourmente.rom $(B)/tourmente.sym $(B)/tourmente.wav $*
 clean:
 	rm -rf $(B)

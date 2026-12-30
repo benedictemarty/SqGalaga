@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: EUPL-1.2 */
-/* SQ GALAGA sur la machine entière : test_tourmente CARTOUCHE SYMBOLES CASSETTE PARTIE, PARTIE valant regles, capture, joueur ou cassette. Règles, écran, capture, cadence, joueur automatique. */
+/* SQ GALAGA sur la machine entière : test_tourmente CARTOUCHE SYMBOLES CASSETTE PARTIE, PARTIE valant regles, capture, defis, joueur ou cassette. Règles, écran, capture, défis et scores, cadence, joueur automatique. */
 #include "check.h"
 #include "squale.h"
 #include <stdlib.h>
@@ -115,40 +115,136 @@ static void regles(char **v)
     calme(); m->ram[S("gou_t")] = (uint8_t)(o("jx") + 7); m->ram[S("gou_t") + 1] = 60;
     images(90, 0); CHECK_EQ(o("vies"), 2);
 
-    /* front dissipé : bonus, stage suivant */
+    /* front dissipé : stage suivant, sans prime */
     images(60, 0); calme();
     int avant = score();
     for (int i = 0; i < NENN; i++) env(i)[0] = 0;
     met("vivants", 0); images(20, 0);
-    CHECK_EQ(score(), avant + 50); CHECK_EQ(o("front"), 1);
+    CHECK_EQ(score(), avant); CHECK_EQ(o("front"), 1);
 
-    /* accalmie : seize ennemis traversent, sans danger ; prime de précision, puis stage suivant */
-    images(200, 0); met("front", 2); for (int i = 0; i < NENN; i++) env(i)[0] = 0;
-    met("vivants", 0); images(10, 0); met("jx", 237); CHECK_EQ(o("front"), 3);
-    int bords = 0, fin = 0; avant = -1;
-    for (int i = 0; i < 2000 && !fin; i++) {
-        images(1, 0); fin = o("front") == 4;
-        if (i == 330) { copie("build/accalmie.ppm"); avant = score(); env(15)[0] = 0; met("vivants", o("vivants") - 1); met("abattus", 7); }
-        if (!fin) for (int k = 0; k < NENN; k++) if (env(k)[0] == 5) { CHECK_EQ(env(k)[1], 3); bords += env(k)[2] > 240 || env(k)[3] > 237 || env(k)[3] < 60; }
-    }
-    CHECK(fin); CHECK_EQ(bords, 0); CHECK_EQ(score(), avant + 70); CHECK_EQ(o("vies"), 2);
+    /* plus de vie : bilan, puis retour au titre ; un petit score n'entre pas au tableau */
+    images(200, 0); for (int i = 0; i < 2500 && !tous_en_place(); i++) { dieu(); images(1, 0); }
+    m->ram[S("score") + 1] = 1;
+    met("vies", 1); met("touche_j", 1); images(100, 0); copie("build/bilan.ppm"); images(300, 0);
+    CHECK_EQ(m->ram[S("record") + 1], 0x10); CHECK(compte(4, 200, 235) > 200);
 
-    /* plus de vie : game over, puis retour au titre avec le record */
-    commence(); calme(); m->ram[S("score")] = 1;
-    met("vies", 1); met("touche_j", 1); images(300, 0);
-    CHECK_EQ(m->ram[S("record")], 1); CHECK(compte(4, 200, 235) > 200);
-
-    /* abandon : Échap deux fois ; le record est gardé, un score plus bas ne l'efface pas */
-    for (int k = 0; k < 2; k++) {
-        commence(); m->ram[S("score")] = k ? 1 : 2;
-        images(5, ECHAP); images(10, 0); images(5, ECHAP); images(60, 0);
-        CHECK_EQ(m->ram[S("record")], 2); CHECK(compte(4, 200, 235) > 200);
-        int n = o("mus_n"); images(20, 0); CHECK(o("mus_n") != n);
-    }
+    /* abandon : Échap deux fois */
+    commence(); images(5, ECHAP); images(10, 0); images(5, ECHAP); images(60, 0);
+    CHECK_EQ(m->ram[S("record") + 1], 0x10); CHECK(compte(4, 200, 235) > 200);
+    int n = o("mus_n"); images(20, 0); CHECK(o("mus_n") != n);
 }
 
+/* ---------- défis, points, bilan, tableau ---------- */
 static squale_t *depart;                                     /* front en place, aucune attaque : chaque essai en repart */
 static void repart(void) { memcpy(m, depart, sizeof *m); }
+static void depart_ici(void) { if (!depart) depart = malloc(sizeof *depart); memcpy(depart, m, sizeof *m); }
+static void vide_front(void) { for (int i = 0; i < 40; i++) env(i)[0] = 0; met("vivants", 0); }
+static void score_a(int a, int b, int c) { uint8_t *p = m->ram + S("score"); p[0] = (uint8_t)a; p[1] = (uint8_t)b; p[2] = (uint8_t)c; }
+static void vise(int i)                                      /* un tir juste sous l'ennemi i */
+{
+    int t = S("tir_t"); m->ram[t] = (uint8_t)(env(i)[2] + 7); m->ram[t + 1] = (uint8_t)(env(i)[3] - 6);
+}
+static int joue_defi(int front, int tire, int *hors, int *rates, int *pas)    /* va au stage front + 1 ; rend le nombre d'abattus */
+{
+    met("front", front - 1); vide_front(); images(10, 0); CHECK_EQ(o("front"), front); CHECK_EQ(o("nenn"), 40);
+    score_a(0, 0, 0); met("vies", 3); int arret = 0;
+    uint8_t ex[40][2] = {{0}}, vu[40] = {0};
+    for (int i = 0; i < 1500 && o("vivants"); i++) {
+        int t0 = o("tic");
+        if (tire && !(i & 1)) for (int k = 0; k < 40; k++) if (env(k)[0] == 5 && env(k)[3] > 60 && env(k)[2] < 240 && vu[k] > 3) { vise(k); break; }
+        images(1, 0);
+        if (pas) { if (o("tic") == t0) arret++; else { ++*pas; if (arret <= 3) *rates += arret; arret = 0; } }
+        CHECK_EQ(o("touche_j"), 0);
+        for (int k = 0; k < 4; k++) CHECK_EQ(m->ram[S("gou_t") + 2 * k + 1], 0);
+        for (int k = 0; k < 40; k++) {
+            uint8_t *e = env(k);
+            if (e[0] == 5) { vu[k]++; CHECK(e[1] >= 3 && e[1] <= 5); CHECK(e[2] <= 240); CHECK(e[3] >= 60 && e[3] <= 237); ex[k][0] = e[2]; ex[k][1] = e[3]; if (vu[k] > 200) vu[k] = 200; }
+            if (!e[0] && vu[k] && !tire) { *hors += ex[k][0] > 12 && ex[k][0] < 228 && ex[k][1] < 228; vu[k] = 0; }
+        }
+        if (i == 150 && front == 2 && !tire) copie("build/defi.ppm");
+        if (failures) return -1;
+    }
+    CHECK_EQ(o("vies"), 3); return o("abattus");
+}
+
+static void defis(char **v)
+{
+    static const int fronts[6] = {2, 6, 10, 14, 18, 26}, palier[6] = {1000, 1000, 1500, 1500, 2000, 3000};
+    demarre(v[1]); CHECK_EQ(o("page"), 0); copie("build/titre_a.ppm");
+    images(256, 0); CHECK_EQ(o("page"), 1); copie("build/titre_b.ppm");
+    commence();
+    /* les stages 3, 7, 11, 15 sont des défis, pas les autres */
+    for (int f = 1; f < 17; f++) { met("front", f - 1); vide_front(); images((f & 3) == 3 ? 140 : 5, 0); CHECK_EQ(o("front"), f); CHECK_EQ(o("nenn"), (f & 3) == 2 ? 40 : 32); images(100, 0); }
+
+    /* sans tirer : les quarante traversent sans danger et sortent par un bord */
+    int rates = 0, pas = 0;
+    for (int k = 0; k < 4; k++) { int hors = 0; CHECK_EQ(joue_defi(fronts[k], 0, &hors, &rates, &pas), 0); CHECK_EQ(hors, 0); CHECK_EQ(score(), 0); images(300, 0); }
+    printf("défis : %d images manquées pour %d pas de jeu\n", rates, pas); CHECK(rates * 10 < pas);
+
+    /* sans-faute : cent points chacun, une prime par vague, puis 10 000 */
+    for (int k = 0; k < 6; k++) {
+        int hors = 0; CHECK_EQ(joue_defi(fronts[k], 1, &hors, NULL, NULL), 40);
+        images(3, 0); images(60, 0); if (!k) copie("build/sansfaute.ppm");
+        CHECK_EQ(score(), 4000 + 5 * palier[k] + 10000); images(250, 0); CHECK_EQ(o("front"), fronts[k] + 1);
+    }
+    /* défi incomplet : cent points de plus par touché, sans prime de vague */
+    int hors = 0; joue_defi(2, 0, &hors, NULL, NULL); images(300, 0);
+    met("front", 1); vide_front(); images(260, 0); score_a(0, 0, 0); vide_front(); met("abattus", 23); images(60, 0); copie("build/defi_fin.ppm");
+    CHECK_EQ(score(), 2300); images(300, 0);
+
+    /* points : en place, en vol, et boss selon ses escortes */
+    met("front", 3); vide_front(); images(200, 0); for (int i = 0; i < 2500 && !tous_en_place(); i++) { dieu(); images(1, 0); }
+    CHECK(tous_en_place()); depart_ici();
+    static const struct { int i, etat, escortes, points; } cas[] = {{20, 2, 0, 50}, {20, 3, 0, 100}, {5, 2, 0, 80}, {5, 3, 0, 160}, {1, 2, 0, 150}, {1, 3, 0, 400}, {1, 3, 1, 800}, {1, 3, 2, 1600}, {1, 4, 0, 400}};
+    for (unsigned k = 0; k < sizeof cas / sizeof *cas; k++) {
+        repart(); score_a(0, 0, 0); uint8_t *e = env(cas[k].i); e[10] = 1;
+        for (int i = 0; i < NENN; i++) if (i != cas[k].i) env(i)[0] = 0;
+        if (cas[k].etat != 2) { e[0] = (uint8_t)cas[k].etat; e[2] = 100; e[3] = 160; }
+        for (int i = 0; i < cas[k].escortes; i++) { uint8_t *p = env(6 + i); p[0] = 3; p[2] = (uint8_t)(20 + 180 * i); p[3] = 190; p[9] = (uint8_t)((S("ennemis") + TAILLE * cas[k].i) | 1); }
+        vise(cas[k].i); calme(); images(4, 0); CHECK_EQ(e[0], 0); CHECK_EQ(score(), cas[k].points);
+    }
+    /* un vrai départ de boss donne bien 1600 */
+    int seize = 0;
+    for (int g = 0; g < 256 && !seize; g++) {
+        repart(); met("hasard", g); met("delai", 1); images(3, 0);
+        for (int b = 0; b < 4; b++) if (env(b)[0] == 5) { score_a(0, 0, 0); for (int i = 12; i < NENN; i++) env(i)[0] = 0; env(b)[10] = 1; images(12, 0); vise(b); images(4, 0); CHECK_EQ(score(), 1600); seize = 1; }
+    }
+    CHECK(seize);
+
+    /* bilan : tirs partis, tirs au but, précision */
+    repart(); memset(m->ram + S("tires"), 0, 4);
+    images(2, TIR); images(60, 0); CHECK_EQ(m->ram[S("tires") + 1], 1); CHECK_EQ(m->ram[S("buts") + 1], 1);
+    static const int bil[][3] = {{0, 0, 0}, {1, 1, 100}, {3, 1, 33}, {200, 150, 75}, {511, 510, 99}, {5000, 2500, 50}, {5000, 5000, 100}};
+    for (unsigned k = 0; k < sizeof bil / sizeof *bil; k++) {
+        repart(); score_a(0, 0, 0);
+        m->ram[S("tires")] = (uint8_t)(bil[k][0] >> 8); m->ram[S("tires") + 1] = (uint8_t)bil[k][0]; m->ram[S("buts")] = (uint8_t)(bil[k][1] >> 8); m->ram[S("buts") + 1] = (uint8_t)bil[k][1];
+        met("vies", 1); met("touche_j", 1); images(80, 0); CHECK_EQ(atoi((char *)m->ram + S("ligne")), bil[k][2]);
+        int bord = 0; for (int y = 40; y < 200; y++) for (int x = 0; x < 256; x++) bord += (x < 70 || x > 190) && (m->gdp.vram[(255 - y) << 8 | x] & 15) != 7;
+        CHECK_EQ(bord, 0);
+        if (k == 3) copie("build/bilan.ppm");
+    }
+
+    /* tableau : on entre à sa place, les autres descendent, puis on signe */
+    static const struct { int c; const char *noms; int rang; } entre[] = {{0x05, "BZA", 3}, {0x50, "AAA", 0}, {0x10, NULL, 0}};
+    repart();
+    for (int k = 0; k < 2; k++) {
+        if (k) { images(30, 0); commence(); }
+        score_a(0, entre[k].c, 0); met("vies", 1); met("touche_j", 1); images(330, 0);
+        copie("build/initiales.ppm");
+        if (!k) { images(2, DROITE); images(12, 0); images(2, TIR); images(4, 0); images(2, GAUCHE); images(12, 0); }
+        else { images(2, TIR); images(4, 0); }
+        images(2, TIR); images(4, 0); if (k) images(1, 0);
+        images(2, TIR); images(60, 0);
+        const uint8_t *t = m->ram + S("record") + 6 * entre[k].rang;
+        CHECK_EQ(t[1], entre[k].c); CHECK(!memcmp(t + 3, entre[k].noms, 3)); CHECK(compte(4, 200, 235) > 200); CHECK_EQ(o("page"), 1);
+        if (k) copie("build/tableau.ppm");
+    }
+    static const int fin[5] = {0x50, 0x10, 0x08, 0x06, 0x05};
+    for (int i = 0; i < 5; i++) CHECK_EQ(m->ram[S("record") + 6 * i + 1], fin[i]);
+    images(30, 0); commence(); m->ram[S("score") + 1] = 0x05; images(5, ECHAP); images(10, 0); images(5, ECHAP); images(60, 0);
+    CHECK_EQ(m->ram[S("record") + 25], 0x05); CHECK(compte(4, 200, 235) > 200);           /* égalité : le premier arrivé reste */
+}
+
 static int captif(void) { return m->ram[S("capte")] << 8 | m->ram[S("capte") + 1]; }
 static void donne_captif(int i) { unsigned a = S("ennemis") + TAILLE * i; m->ram[S("capte")] = (uint8_t)(a >> 8); m->ram[S("capte") + 1] = (uint8_t)a; }
 static void plonge(int i, int x, int y) { uint8_t *e = env(i); e[0] = 3; e[2] = e[9] = (uint8_t)x; e[3] = (uint8_t)y; e[8] = 8; }
@@ -167,7 +263,7 @@ static int rayonne(int jx)                                   /* le boss 0 plonge
 static void capture(char **v)
 {
     demarre(v[1]); commence();
-    depart = malloc(sizeof *depart); memcpy(depart, m, sizeof *m);
+    depart_ici();
 
     /* rayon : loin au-dessus du fighter, il descend jusqu'à lui, puis s'efface et le boss remonte */
     CHECK(rayonne(3)); CHECK(env(0)[3] >= 80);
@@ -259,7 +355,7 @@ static void joueur(char **v)
     for (int i = 0; i < 40000 && fronts < 5; i++) {
         int t = TIR, but = -1, jx = o("jx"), tic = o("tic");
         met("vies", 3);
-        for (int k = 0; k < NENN; k++) if (env(k)[0] >= 2 && (but < 0 || abs(env(k)[2] - jx) < abs(but - jx))) but = env(k)[2];
+        for (int k = 0; k < o("nenn"); k++) if (env(k)[0] >= 2 && (but < 0 || abs(env(k)[2] - jx) < abs(but - jx))) but = env(k)[2];
         if (but >= 0 && but > jx + 3) t |= DROITE;
         if (but >= 0 && but < jx - 3) t |= GAUCHE;
         images(1, t);
@@ -267,8 +363,8 @@ static void joueur(char **v)
         if (o("tic") == tic) arret++;
         else { total++; if (arret <= 3) manquees += arret; arret = 0; }
         CHECK(m->cpu.pc >= 0xC100 && m->cpu.pc < S("fin"));
-        for (int k = 0; k < NENN; k++) if (env(k)[0] > 1) CHECK(env(k)[2] <= 240 && env(k)[3] <= 237);
-        volent = 0; for (int k = 0; k < NENN; k++) volent += env(k)[0] > 2;
+        for (int k = 0; k < o("nenn"); k++) if (env(k)[0] > 1) CHECK(env(k)[2] <= 240 && env(k)[3] <= 237);
+        volent = 0; for (int k = 0; k < o("nenn"); k++) volent += env(k)[0] > 2;
         if (volent > plus) plus = volent;
         if (failures) break;
         if (i == 420) copie("build/action.ppm");
@@ -304,6 +400,7 @@ int main(int c, char **v)
 
     if (!strcmp(v[4], "regles")) regles(v);
     else if (!strcmp(v[4], "capture")) capture(v);
+    else if (!strcmp(v[4], "defis")) defis(v);
     else if (!strcmp(v[4], "joueur")) joueur(v);
     else if (!strcmp(v[4], "cassette")) cassette(v);
     else return 2;

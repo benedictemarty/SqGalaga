@@ -4,7 +4,7 @@
 |---|---|
 | `src/tourmente.asm` | le jeu : programme en C100, données en 4000 |
 | `src/tourmente.txt` | les dessins, convertis en traits par l'outil `sprites` de Phosquale |
-| `tests/test_tourmente.c` | quatre parties indépendantes : règles et écran, capture et double, joueur automatique et cadence, cassette |
+| `tests/test_tourmente.c` | cinq parties indépendantes : règles et écran, capture et double, défis et scores, joueur automatique et cadence, cassette |
 
 L'EF9365 n'a ni sprite ni double image : tout est tracé en traits, dans les 17 472 cycles d'une image.
 
@@ -15,16 +15,16 @@ L'EF9365 n'a ni sprite ni double image : tout est tracé en traits, dans les 17 
 
 - Un ennemi ou un éclat s'efface d'un seul pavé noir de 16 × 12 (`bloc_e`), trois fois plus vite que trait par trait. Il peut trouer un voisin, que le retracé tournant rebouche.
 
-Cadence mesurée dans l'émulateur avec un joueur automatique : 172 images manquées pour 3 448 pas de jeu, soit 5 %, onze ennemis en vol au plus. Presque toutes tombent pendant les arrivées. Le test refuse 10 %.
+Cadence mesurée dans l'émulateur avec un joueur automatique : 150 images manquées pour 3 382 pas de jeu, soit 4 %, neuf ennemis en vol au plus. Presque toutes tombent pendant les arrivées. Pendant les défis : 176 pour 2 393, soit 7 %. Les tests refusent 10 %.
 
 ## Mémoire
 
 | Adresses | Contenu |
 |---|---|
-| 0000-023A | variables, en page 0 pour l'adressage court ; mises à zéro au lancement |
-| 4000-49F4 | dessins, textes, trajectoires, musique (30 Ko possibles, jusqu'à BDFF) |
+| 0000-02F8 | variables, en page 0 pour l'adressage court ; mises à zéro au lancement |
+| 4000-4B4F | dessins, textes, trajectoires, musique (30 Ko possibles, jusqu'à BDFF) |
 | sous BF00 | la pile |
-| C100-D278 | le programme ; il reste 3 463 octets avant DFFF |
+| C100-D615 | le programme ; il reste 2 538 octets avant DFFF |
 
 Sur cartouche, les deux morceaux se suivent : `depart.inc` copie le premier, `debut` le second. La cassette les range elle-même et commence à `jeu`.
 
@@ -34,13 +34,23 @@ Trente-deux ennemis en grille Galaga : quatre bosses (y=218), huit papillons (y=
 
 Trois types : abeille (cible le joueur en x à l'envol via E_CIB, plonge droit, lâche des bombes), papillon (suit le joueur en x, piqué jusqu'à y=100), boss (lacets, 2 tirs, emmène 2 escortes papillon, rayon tracteur). Le type 3 sert pour les défis (mêmes sprites que l'abeille, inoffensifs).
 
-Le boss vaut 150 points en formation et 300 en vol (via `tue_boss` : appels multiples à `points` avec $50).
+Points : `ptsd` ajoute quatre chiffres décimaux au score. `valeurs` donne les points en place et en vol ; `val_boss` ceux du boss, selon le nombre d'escortes qui plongent encore. Chaque papillon d'escorte garde dans E_CIB l'octet bas de l'adresse de son boss, avec le bit 0 mis.
 
 ## Capture et double fighter
 
 - **Rayon** : en passant à la hauteur `YRAY`, un boss intact s'arrête une fois sur deux, s'il n'y a ni captif, ni double, ni autre rayon, et si le cône tient dans l'écran. `ray_b` pointe ce boss, `ray_cpt` compte `TRAY` pas de deux images. Le cône a quatre tranches (`rayon0` à `rayon3`), une par pas : elles descendent, sont retracées en tournant, puis s'effacent. `ray_off` efface tout d'un coup, à la capture ou à la mort du boss.
 - **Captif** : `capte` pointe le boss capteur (0 : aucun). Le captif reste dans la formation, même quand ce boss plonge. Il est décalé de 11 points à droite (`cap_pos`) : à la verticale du boss, celui-ci arrêterait tous les tirs.
 - **Double** : `doublef`. Le second vaisseau est à `LDBL` points du premier. Contacts, bombes et bord droit en tiennent compte.
+
+## Défis
+
+Quand `front` modulo 4 vaut 2, `nenn` passe de 32 à 40 et toutes les boucles suivent. La table `defis` décrit quatre défis de cinq vagues : trajectoire, miroir ou file, allure. Les types 3 à 5 sont les ennemis de défi, dessinés en abeille, papillon ou boss. `vague` compte les survivants de chaque vague, pour les primes de `paliers`. Les trajectoires finissent toutes à un bord.
+
+## Bilan et tableau des scores
+
+`tires` et `buts` comptent les tirs sur seize bits. `rapport` calcule la précision après avoir ramené les deux nombres sous 512 : l'erreur reste sous un point. `record` est le tableau : cinq fois le score sur trois octets, puis trois initiales. `classe` y range le score et lance la saisie.
+
+Le titre alterne deux feuilles, une ligne effacée ou écrite par image (`feuille`) : la musique ne ralentit pas.
 
 ## Pause
 
