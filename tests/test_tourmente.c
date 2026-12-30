@@ -107,6 +107,45 @@ static void regles(char **v)
     calme(); m->ram[S("gou_t")] = (uint8_t)(o("jx") + 7); m->ram[S("gou_t") + 1] = 60;
     images(90, 0); CHECK_EQ(o("vies"), 2);
 
+    /* rayon tracteur : le boss capture le fighter */
+    for (int i = 0; i < 500 && !tous_en_place(); i++) { dieu(); images(1, 0); }
+    calme(); met("vies", 3);
+    { uint8_t *e = env(0);
+      e[0] = 3; e[10] = 2; e[2] = (uint8_t)o("jx"); e[3] = 39; e[8] = 8;
+      for (int i = 0; i < 10; i++) { dieu(); images(1, 0); }
+      unsigned cap_hi = m->ram[S("capte")], cap_lo = m->ram[S("capte")+1];
+      unsigned cap = (cap_hi << 8) | cap_lo;
+      CHECK(cap != 0);
+      for (int i = 0; i < 100; i++) images(1, 0);
+      CHECK_EQ(o("vies"), 2);
+    }
+
+    /* tuer le boss capteur donne le double */
+    for (int i = 0; i < 500 && !tous_en_place(); i++) { dieu(); images(1, 0); }
+    calme();
+    { unsigned cap_hi = m->ram[S("capte")], cap_lo = m->ram[S("capte")+1];
+      unsigned cap = (cap_hi << 8) | cap_lo;
+      CHECK(cap != 0);
+      int idx = (int)(cap - S("ennemis")) / TAILLE;
+      uint8_t *e = env(idx);
+      CHECK_EQ(e[0], 2);
+      e[6] = 3; e[2] = 3; e[10] = 1; met("jx", 3); calme(); images(3, TIR);
+      images(40, 0);
+      CHECK_EQ(m->ram[S("doublef")], 1);
+      CHECK_EQ(m->ram[S("capte")], 0);
+      CHECK_EQ(m->ram[S("capte")+1], 0);
+    }
+
+    /* double fighter : dessine deux vaisseaux, tire deux tirs */
+    calme();
+    met("doublef", 1); met("jx", 120); images(8, 0);
+    int pix = compte(0, 20, 50);
+    CHECK(pix > 150);
+    images(1, TIR); images(2, 0);
+    int t1 = m->ram[S("tir_t")+1], t2 = m->ram[S("tir_t")+3];
+    CHECK(t1); CHECK(t2);
+    met("doublef", 0);
+
     /* front dissipé : bonus, stage suivant */
     images(60, 0); calme();
     int avant = score();

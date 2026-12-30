@@ -51,14 +51,14 @@ Construction sans avertissement, `make tests` réussi, documentation et journal 
 | US-23 Trajectoires d'arrivée : 8 escadrilles de 4, trajectoires avec miroir | fait |
 | US-24 Le Boss emmène 2 escortes (papillons) quand il pique | fait |
 
-## Sprint 6, version 0.6.0 : capture et double vaisseau
+## Sprint 6, version 0.6.0 (2026-12-30) : terminé
 
 | Histoire | État |
 |---|---|
-| US-25 Le Boss capture le fighter avec un rayon tracteur | à faire |
-| US-26 Abattre un Boss capteur libère le vaisseau : double fighter | à faire |
-| US-27 Tirer sur son propre vaisseau capturé le détruit | à faire |
-| US-28 Le double fighter est plus large : double puissance, plus vulnérable | à faire |
+| US-25 Le Boss capture le fighter avec un rayon tracteur | fait |
+| US-26 Abattre un Boss capteur libère le vaisseau : double fighter | fait |
+| US-27 Tirer sur son propre vaisseau capturé le détruit | fait |
+| US-28 Le double fighter est plus large : double puissance, plus vulnérable | fait |
 
 ## Sprint 7, version 0.7.0 : Challenging Stage fidèle et scoring
 

@@ -81,6 +81,9 @@ partie  CLR score
         CLR score+1
         CLR score+2
         CLR front
+        CLR capte
+        CLR capte+1
+        CLR doublef
         LDA #3
         STA vies
 
@@ -177,6 +180,8 @@ pri_t   JSR trame
         LBRA nouveau
 
 blesse  CLR touche_j
+        CLR doublef
+        CLR ray_cpt
         LDX #eclat
         LDA jx
         LDB #YJOU
@@ -427,6 +432,7 @@ decor_v STA ,X+
         STA cadence
         STA s_tir
         STA s_bruit
+        STA ray_cpt
         LDY #ennemis
         LDB #NENN
 decor_e CLR E_OY,Y
@@ -488,6 +494,13 @@ jou_t   LDA tic
         LDB #YJOU
         LDX #fighter
         JSR sprite
+        LDA doublef
+        BEQ jou_f
+        LDA jx
+        ADDA #12
+        LDB #YJOU
+        LDX #captif
+        JSR sprite
 jou_f   LDA cadence
         BEQ jou_p
         DEC cadence
@@ -512,6 +525,22 @@ jou_n   LDA jx
         LDA #9
         STA cadence
         STA s_tir
+        LDA doublef
+        BEQ jou_e
+        LDX #tir_t
+        LDB #NTIR
+jou_d2  TST 1,X
+        BEQ jou_n2
+        LEAX 2,X
+        DECB
+        BNE jou_d2
+        BRA jou_e
+jou_n2  LDA jx
+        ADDA #19
+        LDB #YJOU+7
+        STD ,X
+        LDX #tir
+        JSR sprite
 jou_e   RTS
 jou_r   RTS
 
@@ -520,10 +549,10 @@ tirs    LDU #tir_t
         LDB #NTIR
 tirs_l  PSHS B
         LDB 1,U
-        BEQ tirs_s
+        LBEQ tirs_s
         ADDB #6
         CMPB #238
-        BHS tirs_f
+        LBHS tirs_f
         STB 1,U
         LDA ,U
         LDX #tir_g0
@@ -558,6 +587,30 @@ tirs_c  LDA #5
 tirs_n  LEAY E_L,Y
         DEC reste
         BNE tirs_e
+        LDD capte
+        BEQ tirs_s
+        TFR D,Y
+        LDA E_ETAT,Y
+        CMPA #2
+        BNE tirs_s
+        LDA ,U
+        INCA
+        SUBA E_HX,Y
+        CMPA #17
+        BHS tirs_s
+        LDA E_HY,Y
+        ADDA #20
+        SUBA 1,U
+        CMPA #24
+        BHS tirs_s
+        CLR capte
+        CLR capte+1
+        LDD ,U
+        CLR 1,U
+        LDX #tir_e
+        JSR sprite
+        LDA #11
+        STA s_bruit
         BRA tirs_s
 tirs_f  LDD ,U
         CLR 1,U
@@ -566,7 +619,7 @@ tirs_f  LDD ,U
 tirs_s  PULS B
         LEAU 2,U
         DECB
-        BNE tirs_l
+        LBNE tirs_l
         RTS
 
 ; l'ennemi Y disparaît : points, éclat
@@ -591,7 +644,13 @@ tue     LDA E_ETAT,Y
         LDA B,X
         JSR points
         BRA tue_v
-tue_boss LDA #$50              ; boss : 150 en formation (3×50)
+tue_boss CMPY capte
+        BNE tue_bn
+        LDA #1
+        STA doublef
+        CLR capte
+        CLR capte+1
+tue_bn  LDA #$50              ; boss : 150 en formation (3×50)
         JSR points
         LDA #$50
         JSR points
@@ -683,7 +742,18 @@ rang_s  PULS B
         LEAY E_L,Y
         DECB
         BNE rang_l
-        RTS
+        LDD capte
+        BEQ rang_r
+        TFR D,Y
+        LDA E_ETAT,Y
+        CMPA #2
+        BNE rang_r
+        LDA E_HX,Y
+        LDB E_HY,Y
+        ADDB #14
+        LDX #captif
+        JSR sprite
+rang_r  RTS
 
 ; ceux qui volent : une image sur deux, par moitiés
 piques  CLR npique
@@ -726,12 +796,12 @@ pas_d   LDA #5
         STA E_ETAT,Y
         RTS
 pas_4   CMPA #4
-        BNE pas_5
-        BSR retour
+        LBNE pas_5
+        JSR retour
         LDA E_ETAT,Y
         CMPA #4
         BNE pas_t
-        BSR retour
+        JSR retour
 pas_t   JMP trace_e
 pas_5   CMPA #5
         BNE pas_3
@@ -752,6 +822,8 @@ pas_3   INC E_T,Y
         BNE pas_c
         JSR pleut
 pas_c   JSR trace_e
+        LDA ray_cpt
+        BNE pas_r
         LDA E_Y,Y
         CMPA #YJOU+11
         BHI pas_r
@@ -861,8 +933,10 @@ v_1     LDA E_Y,Y
         INC E_ETAT,Y
 v_r     RTS
 
-; boss : descend en larges lacets
-v_boss  LDA E_T,Y
+; boss : descend en larges lacets, rayon tracteur
+v_boss  LDA ray_cpt
+        LBNE v_ray
+        LDA E_T,Y
         BITA #8
         BNE v_bg
         LDA E_X,Y
@@ -880,11 +954,44 @@ v_bd    LDA E_Y,Y
         STA E_Y,Y
         CMPA #YJOU
         BHS v_r
-        JSR efface_e
+        LDD capte
+        BNE v_bw
+        LDA E_V,Y
+        CMPA #2
+        BNE v_bw
+        LDA #24
+        STA ray_cpt
+        LDA #YJOU+2
+        STA E_Y,Y
+        RTS
+v_ray   LDA #YJOU+2
+        STA E_Y,Y
+        DEC ray_cpt
+        BNE v_rd
+v_bw    JSR efface_e
         LDA #236
         STA E_Y,Y
         INC E_ETAT,Y
         RTS
+v_rd    PSHS Y
+        LDA E_X,Y
+        ADDA #4
+        LDB #YJOU-10
+        LDX #ray_spr
+        JSR sprite
+        PULS Y
+        LDA E_X,Y
+        ADDA #1
+        SUBA jx
+        BPL v_ra
+        NEGA
+v_ra    CMPA #12
+        BHS v_rr
+        STY capte
+        CLR ray_cpt
+        INC touche_j
+        BRA v_bw
+v_rr    RTS
 
 ; ---------- qui attaque, et quand ----------
 attaque LDA arrivent
@@ -1431,6 +1538,9 @@ change  RMB 1
 taille  RMB 1
 s_tir   RMB 1
 s_bruit RMB 1
+capte   RMB 2
+doublef RMB 1
+ray_cpt RMB 1
 tir_t   RMB NTIR*2
 gou_t   RMB NGOU*2
 ecl_t   RMB NECL*3
