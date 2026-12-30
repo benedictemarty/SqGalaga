@@ -8,6 +8,9 @@ NTIR    EQU 2
 NGOU    EQU 4
 NECL    EQU 3
 YJOU    EQU 36                  ; haut du fighter
+YRAY    EQU 100                 ; haut du boss qui lance son rayon
+TRAY    EQU 40                  ; durée du rayon, en pas de deux images
+LDBL    EQU 16                  ; écart entre les deux vaisseaux du double
 
 ; un ennemi : état (0 mort, 1 attend, 2 en place, 3 attaque, 4 revient, 5 suit une trajectoire), sorte, place, place tracée (y nul : pas tracé), place dans le front, minuterie, cible, coups à prendre
 E_ETAT  EQU 0
@@ -180,12 +183,16 @@ pri_t   JSR trame
         LBRA nouveau
 
 blesse  CLR touche_j
-        CLR doublef
-        CLR ray_cpt
         LDX #eclat
         LDA jx
         LDB #YJOU
         JSR sprite
+        TST doublef
+        BEQ blesse0
+        CLR doublef
+        ADDA #LDBL
+        JSR sprite
+blesse0
         LDA #15
         STA s_bruit
         LDB #40
@@ -433,6 +440,8 @@ decor_v STA ,X+
         STA s_tir
         STA s_bruit
         STA ray_cpt
+        STA ray_b
+        STA ray_b+1
         LDY #ennemis
         LDB #NENN
 decor_e CLR E_OY,Y
@@ -477,16 +486,29 @@ joueur  LDA touche_j
         STA jx
         LDX #fighter_g1
         JSR sprite
+        TST doublef
+        BEQ jou_t
+        ADDA #LDBL
+        JSR sprite
         BRA jou_t
 jou_d   BITA #T_DROITE
         BEQ jou_t
         LDA jx
-        CMPA #237
+        TST doublef
+        BEQ jou_d1
+        ADDA #LDBL
+jou_d1  CMPA #237
         BHS jou_t
+        LDA jx
         ADDA #3
         STA jx
         LDX #fighter_g0
+        TST doublef
+        BEQ jou_d3
+        ADDA #LDBL              ; celui de droite d'abord : son effacement déborde sur l'autre
         JSR sprite
+        LDA jx
+jou_d3  JSR sprite
 jou_t   LDA tic
         ANDA #3
         BNE jou_f
@@ -494,12 +516,9 @@ jou_t   LDA tic
         LDB #YJOU
         LDX #fighter
         JSR sprite
-        LDA doublef
+        TST doublef
         BEQ jou_f
-        LDA jx
-        ADDA #12
-        LDB #YJOU
-        LDX #captif
+        ADDA #LDBL
         JSR sprite
 jou_f   LDA cadence
         BEQ jou_p
@@ -536,7 +555,7 @@ jou_d2  TST 1,X
         BNE jou_d2
         BRA jou_e
 jou_n2  LDA jx
-        ADDA #19
+        ADDA #LDBL+7
         LDB #YJOU+7
         STD ,X
         LDX #tir
@@ -590,25 +609,25 @@ tirs_n  LEAY E_L,Y
         LDD capte
         BEQ tirs_s
         TFR D,Y
-        LDA E_ETAT,Y
-        CMPA #2
-        BNE tirs_s
+        BSR cap_pos
+        PSHS D
         LDA ,U
         INCA
-        SUBA E_HX,Y
+        SUBA ,S+
+        PULS B
         CMPA #17
         BHS tirs_s
-        LDA E_HY,Y
-        ADDA #20
-        SUBA 1,U
-        CMPA #24
+        ADDB #6
+        SUBB 1,U
+        CMPB #24
         BHS tirs_s
-        CLR capte
-        CLR capte+1
         LDD ,U
         CLR 1,U
         LDX #tir_e
         JSR sprite
+        BSR cap_e
+        BSR cap_pos
+        JSR boum
         LDA #11
         STA s_bruit
         BRA tirs_s
@@ -621,6 +640,18 @@ tirs_s  PULS B
         DECB
         LBNE tirs_l
         RTS
+
+; place du captif : au-dessus et à droite du boss Y, pour qu'un tir puisse passer entre deux boss
+cap_pos LDD E_HX,Y
+        ADDA #11
+        ADDB #14
+        RTS
+; le captif du boss Y disparaît
+cap_e   BSR cap_pos
+        LDX #captif_e
+        CLR capte
+        CLR capte+1
+        JMP sprite
 
 ; l'ennemi Y disparaît : points, éclat
 tue     LDA E_ETAT,Y
@@ -646,10 +677,17 @@ tue     LDA E_ETAT,Y
         BRA tue_v
 tue_boss CMPY capte
         BNE tue_bn
+        BSR cap_e
         LDA #1
         STA doublef
-        CLR capte
-        CLR capte+1
+        LDA jx
+        CMPA #237-LDBL
+        BLS tue_bn
+        LDB #YJOU
+        LDX #fighter_e
+        JSR sprite
+        LDA #237-LDBL
+        STA jx
 tue_bn  LDA #$50              ; boss : 150 en formation (3×50)
         JSR points
         LDA #$50
@@ -667,7 +705,13 @@ tue_bn  LDA #$50              ; boss : 150 en formation (3×50)
         JSR points
 tue_v   LDA #11
         STA s_bruit
-        JSR efface_e
+        CMPY ray_b
+        BNE tue_r
+        JSR ray_off
+tue_r   JSR efface_e
+        LDD E_X,Y
+; éclat en D
+boum    PSHS D
         LDX #ecl_t
         LDB #NECL
 tue_l   TST 2,X
@@ -675,10 +719,10 @@ tue_l   TST 2,X
         LEAX 3,X
         DECB
         BNE tue_l
-        RTS
+        PULS D,PC
 tue_e   LDA #9
         STA 2,X
-        LDD E_X,Y
+        PULS D
         STD ,X
         LDX #eclat
         JMP sprite
@@ -742,15 +786,13 @@ rang_s  PULS B
         LEAY E_L,Y
         DECB
         BNE rang_l
+        LDA tic
+        ANDA #7
+        BNE rang_r
         LDD capte
         BEQ rang_r
         TFR D,Y
-        LDA E_ETAT,Y
-        CMPA #2
-        BNE rang_r
-        LDA E_HX,Y
-        LDB E_HY,Y
-        ADDB #14
+        JSR cap_pos
         LDX #captif
         JSR sprite
 rang_r  RTS
@@ -822,8 +864,6 @@ pas_3   INC E_T,Y
         BNE pas_c
         JSR pleut
 pas_c   JSR trace_e
-        LDA ray_cpt
-        BNE pas_r
         LDA E_Y,Y
         CMPA #YJOU+11
         BHI pas_r
@@ -831,9 +871,14 @@ pas_c   JSR trace_e
         SUBA jx
         BHS pas_b
         NEGA
-pas_b   CMPA #12
+        BRA pas_d1
+pas_b   TST doublef
+        BEQ pas_d1
+        SUBA #LDBL
+        BLO pas_x
+pas_d1  CMPA #12
         BHS pas_r
-        INC touche_j
+pas_x   INC touche_j
 pas_r   RTS
 
 suit    LDX E_P,Y
@@ -934,8 +979,8 @@ v_1     LDA E_Y,Y
 v_r     RTS
 
 ; boss : descend en larges lacets, rayon tracteur
-v_boss  LDA ray_cpt
-        LBNE v_ray
+v_boss  CMPY ray_b
+        BEQ v_ray
         LDA E_T,Y
         BITA #8
         BNE v_bg
@@ -953,45 +998,97 @@ v_bd    LDA E_Y,Y
         SUBA #4
         STA E_Y,Y
         CMPA #YJOU
-        BHS v_r
+        BLO v_bw
+        LDA #YRAY               ; à cette hauteur, une fois sur deux : rayon
+        SUBA E_Y,Y
+        CMPA #4
+        BHS v_rr
         LDD capte
-        BNE v_bw
+        BNE v_rr
+        LDD ray_b
+        BNE v_rr
+        LDA doublef
+        BNE v_rr
         LDA E_V,Y
         CMPA #2
-        BNE v_bw
-        LDA #24
+        BNE v_rr
+        LDA E_X,Y               ; le bas du rayon tient dans l'écran
+        SUBA #8
+        CMPA #217
+        BHS v_rr
+        JSR alea
+        LSRA
+        BCS v_rr
+        STY ray_b
+        LDA #YRAY
+        STA E_Y,Y
+        LDA #TRAY
         STA ray_cpt
-        LDA #YJOU+2
-        STA E_Y,Y
-        RTS
-v_ray   LDA #YJOU+2
-        STA E_Y,Y
-        DEC ray_cpt
-        BNE v_rd
+v_rr    RTS
 v_bw    JSR efface_e
         LDA #236
         STA E_Y,Y
         INC E_ETAT,Y
         RTS
-v_rd    PSHS Y
+
+; rayon : quatre tranches qui descendent, sont retracées en tournant, puis remontent
+v_ray   LDX #rayons
+        LDA ray_cpt
+        DEC ray_cpt
+        CMPA #5
+        BLO v_rf
+        TFR A,B
+        COMB                    ; TRAY multiple de quatre : 0, 1, 2, 3 en commençant
+        INCB
+        ANDB #3
+        BSR ray_tr
+        LDA ray_cpt
+        CMPA #TRAY-4
+        BHS v_rr
         LDA E_X,Y
-        ADDA #4
-        LDB #YJOU-10
-        LDX #ray_spr
-        JSR sprite
-        PULS Y
-        LDA E_X,Y
-        ADDA #1
         SUBA jx
-        BPL v_ra
+        BHS v_ra
         NEGA
 v_ra    CMPA #12
         BHS v_rr
         STY capte
-        CLR ray_cpt
         INC touche_j
-        BRA v_bw
-v_rr    RTS
+        INC E_ETAT,Y
+        BRA ray_off
+v_rf    LDX #rayons_e
+        DECA
+        TFR A,B
+        BSR ray_tr
+        TST ray_cpt
+        BNE v_rr
+        INC E_ETAT,Y
+        BRA ray_n
+; le rayon du boss Y s'efface d'un coup
+ray_off LDX #rayons_e
+        LDB #3
+ray_o   PSHS B,X
+        BSR ray_tr
+        PULS B,X
+        DECB
+        BPL ray_o
+ray_n   CLR ray_cpt
+        CLR ray_b
+        CLR ray_b+1
+        RTS
+; tranche B du rayon du boss Y, dessins en X
+ray_tr  PSHS B
+        ASLB
+        LDX B,X
+        PULS B
+        LDA #12
+        MUL
+        NEGB
+        ADDB #YRAY-12
+        LDA E_X,Y
+        SUBA #8
+        JMP sprite
+rayons  FDB rayon0,rayon1,rayon2,rayon3
+rayons_e FDB rayon0_e,rayon1_e,rayon2_e,rayon3_e
 
 ; ---------- qui attaque, et quand ----------
 attaque LDA arrivent
@@ -1023,9 +1120,11 @@ att_b   LDB #7
         BSR choisit
         BEQ att_r
         BSR lance
+        CLR escorte
         LDA E_TYPE,Y
         CMPA #2
         BNE att_1
+        INC escorte
         BSR escort
         BSR escort
         BRA att_r
@@ -1052,7 +1151,7 @@ lan_1   CLR E_T,Y
         STA E_CIB,Y
         RTS
 
-; l'ennemi en place suivant dans la table rejoint l'attaque
+; l'ennemi en place suivant dans la table rejoint l'attaque ; « escorte » non nul : un papillon seulement
 escort  PSHS Y
 esc_l   LEAY E_L,Y
         CMPY #ennemis+NENN*E_L
@@ -1060,7 +1159,12 @@ esc_l   LEAY E_L,Y
         LDA E_ETAT,Y
         CMPA #2
         BNE esc_l
-        BSR lance
+        TST escorte
+        BEQ esc_o
+        LDA E_TYPE,Y
+        CMPA #1
+        BNE esc_l
+esc_o   BSR lance
 esc_n   PULS Y
         RTS
 
@@ -1117,7 +1221,12 @@ gou_l   LDB 1,U
         BHI gou_s
         INCA
         SUBA jx
-        CMPA #17
+        LDB #17
+        TST doublef
+        BEQ gou_d
+        LDB #17+LDBL
+gou_d   PSHS B
+        CMPA ,S+
         BHS gou_s
         INC touche_j
         BRA gou_s
@@ -1541,6 +1650,7 @@ s_bruit RMB 1
 capte   RMB 2
 doublef RMB 1
 ray_cpt RMB 1
+ray_b   RMB 2
 tir_t   RMB NTIR*2
 gou_t   RMB NGOU*2
 ecl_t   RMB NECL*3

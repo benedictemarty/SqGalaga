@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: EUPL-1.2 */
-/* SQ GALAGA sur la machine entière : test_tourmente CARTOUCHE SYMBOLES CASSETTE PARTIE, PARTIE valant regles, joueur ou cassette. Règles, écran, cadence, joueur automatique. */
+/* SQ GALAGA sur la machine entière : test_tourmente CARTOUCHE SYMBOLES CASSETTE PARTIE, PARTIE valant regles, capture, joueur ou cassette. Règles, écran, capture, cadence, joueur automatique. */
 #include "check.h"
 #include "squale.h"
 #include <stdlib.h>
@@ -28,7 +28,7 @@ static void images(int n, int t)
 }
 static void demarre(const char *cart) { squale_reset(m); CHECK(squale_load_cart(m, cart)); images(200, 0); }
 static void calme(void) { met("delai", 255); met("delai_g", 255); }
-static void dieu(void) { calme(); met("touche_j", 0); int g = S("gou_t"); for (int i = 0; i < 16; i++) m->ram[g+i] = 0; }
+static void dieu(void) { calme(); met("touche_j", 0); int g = S("gou_t"); for (int i = 0; i < 8; i++) m->ram[g+i] = 0; }
 static int tous_en_place(void) { for (int i = 0; i < NENN; i++) if (env(i)[0] != 2) return 0; return 1; }
 static void commence(void)
 {
@@ -107,45 +107,6 @@ static void regles(char **v)
     calme(); m->ram[S("gou_t")] = (uint8_t)(o("jx") + 7); m->ram[S("gou_t") + 1] = 60;
     images(90, 0); CHECK_EQ(o("vies"), 2);
 
-    /* rayon tracteur : le boss capture le fighter */
-    for (int i = 0; i < 500 && !tous_en_place(); i++) { dieu(); images(1, 0); }
-    calme(); met("vies", 3);
-    { uint8_t *e = env(0);
-      e[0] = 3; e[10] = 2; e[2] = (uint8_t)o("jx"); e[3] = 39; e[8] = 8;
-      for (int i = 0; i < 10; i++) { dieu(); images(1, 0); }
-      unsigned cap_hi = m->ram[S("capte")], cap_lo = m->ram[S("capte")+1];
-      unsigned cap = (cap_hi << 8) | cap_lo;
-      CHECK(cap != 0);
-      for (int i = 0; i < 100; i++) images(1, 0);
-      CHECK_EQ(o("vies"), 2);
-    }
-
-    /* tuer le boss capteur donne le double */
-    for (int i = 0; i < 500 && !tous_en_place(); i++) { dieu(); images(1, 0); }
-    calme();
-    { unsigned cap_hi = m->ram[S("capte")], cap_lo = m->ram[S("capte")+1];
-      unsigned cap = (cap_hi << 8) | cap_lo;
-      CHECK(cap != 0);
-      int idx = (int)(cap - S("ennemis")) / TAILLE;
-      uint8_t *e = env(idx);
-      CHECK_EQ(e[0], 2);
-      e[6] = 3; e[2] = 3; e[10] = 1; met("jx", 3); calme(); images(3, TIR);
-      images(40, 0);
-      CHECK_EQ(m->ram[S("doublef")], 1);
-      CHECK_EQ(m->ram[S("capte")], 0);
-      CHECK_EQ(m->ram[S("capte")+1], 0);
-    }
-
-    /* double fighter : dessine deux vaisseaux, tire deux tirs */
-    calme();
-    met("doublef", 1); met("jx", 120); images(8, 0);
-    int pix = compte(0, 20, 50);
-    CHECK(pix > 150);
-    images(1, TIR); images(2, 0);
-    int t1 = m->ram[S("tir_t")+1], t2 = m->ram[S("tir_t")+3];
-    CHECK(t1); CHECK(t2);
-    met("doublef", 0);
-
     /* front dissipé : bonus, stage suivant */
     images(60, 0); calme();
     int avant = score();
@@ -178,6 +139,111 @@ static void regles(char **v)
     }
 }
 
+static squale_t *depart;                                     /* front en place, aucune attaque : chaque essai en repart */
+static void repart(void) { memcpy(m, depart, sizeof *m); }
+static int captif(void) { return m->ram[S("capte")] << 8 | m->ram[S("capte") + 1]; }
+static void donne_captif(int i) { unsigned a = S("ennemis") + TAILLE * i; m->ram[S("capte")] = (uint8_t)(a >> 8); m->ram[S("capte") + 1] = (uint8_t)a; }
+static void plonge(int i, int x, int y) { uint8_t *e = env(i); e[0] = 3; e[2] = e[9] = (uint8_t)x; e[3] = (uint8_t)y; e[8] = 8; }
+static void protege(int n) { while (n--) { dieu(); images(1, 0); } }
+static int blancs(void) { int n = 9999; for (int i = 0; i < 8; i++) { calme(); images(1, 0); int k = compte(0, 20, 38); if (k < n) n = k; } return n; }   /* le moins sur huit images : hors d'un tracé en cours */
+static int perd(void) { images(90, 0); return o("vies") < 3; }
+static int rayonne(int jx)                                   /* le boss 0 plonge jusqu'à lancer son rayon ; le hasard décide, on essaie des graines */
+{
+    for (int g = 0; g < 32; g++) {
+        repart(); met("hasard", g * 7); met("jx", jx); env(0)[10] = 2; plonge(0, 120, 116);
+        for (int i = 0; i < 30; i++) { dieu(); images(1, 0); if (o("ray_cpt")) return 1; }
+    }
+    return 0;
+}
+
+static void capture(char **v)
+{
+    demarre(v[1]); commence();
+    depart = malloc(sizeof *depart); memcpy(depart, m, sizeof *m);
+
+    /* rayon : loin au-dessus du fighter, il descend jusqu'à lui, puis s'efface et le boss remonte */
+    CHECK(rayonne(3)); CHECK(env(0)[3] >= 80);
+    protege(24); CHECK(compte(4, 41, 60) > 80); CHECK(compte(4, 77, 89) + compte(6, 77, 89) > 30); copie("build/rayon.ppm");
+    CHECK_EQ(captif(), 0); int y = env(0)[3]; protege(20); CHECK_EQ(env(0)[3], y);
+    protege(300); CHECK_EQ(o("ray_cpt"), 0); CHECK_EQ(env(0)[0], 2); CHECK_EQ(compte(4, 38, 100), 0); CHECK_EQ(o("vies"), 3);
+
+    /* sous le rayon : une vie de moins, le captif attend dans la formation */
+    CHECK(rayonne(3)); met("jx", env(0)[2] + 11); images(200, 0);
+    CHECK_EQ(captif(), S("ennemis")); CHECK_EQ(o("vies"), 2); CHECK(compte(0, 219, 234) > 50); copie("build/captif.ppm");
+
+    CHECK(rayonne(3)); met("jx", env(0)[2] + 12); images(200, 0); CHECK_EQ(captif(), 0); CHECK_EQ(o("vies"), 3);
+
+    /* ni second captif, ni rayon contre un double, ni rayon d'un boss blessé */
+    for (int k = 0; k < 3; k++) for (int g = 0; g < 32; g++) {
+        repart(); met("hasard", g * 7); met("jx", 3); env(0)[10] = 2; plonge(0, 120, 116);
+        if (k == 0) donne_captif(1);
+        if (k == 1) met("doublef", 1);
+        if (k == 2) env(0)[10] = 1;
+        for (int i = 0; i < 30; i++) { dieu(); images(1, 0); CHECK_EQ(o("ray_cpt"), 0); if (failures) break; }
+        if (failures) break;
+    }
+
+    /* pendant un rayon, les autres gardent leur vol et leurs contacts restent mortels */
+    CHECK(rayonne(3)); plonge(1, 180, 180); protege(4); CHECK(env(1)[3] >= 165);
+    CHECK(rayonne(200)); plonge(20, 200, 60); CHECK(perd());
+
+    /* boss abattu pendant son rayon : le rayon disparaît, le boss suivant plonge normalement */
+    CHECK(rayonne(3)); protege(24);
+    env(0)[10] = 1; m->ram[S("tir_t")] = (uint8_t)(env(0)[2] + 7); m->ram[S("tir_t") + 1] = 80; protege(30);
+    CHECK_EQ(env(0)[0], 0); CHECK_EQ(o("ray_cpt"), 0); CHECK_EQ(compte(4, 38, 100), 0);
+    plonge(1, 180, 180); protege(4); CHECK(env(1)[3] >= 165);
+
+    /* deux tirs sur le boss capteur : captif libéré et effacé, double fighter */
+    repart(); donne_captif(0); images(20, 0); CHECK(compte(0, 219, 234) > 50);
+    for (int i = 4; i < NENN; i++) env(i)[0] = 0;
+    met("jx", env(0)[6] - 7);
+    for (int k = 0; k < 2; k++) { calme(); CHECK_EQ(o("doublef"), 0); images(3, TIR); images(45, 0); }
+    CHECK_EQ(env(0)[0], 0); CHECK_EQ(o("doublef"), 1); CHECK_EQ(captif(), 0); CHECK_EQ(compte(0, 219, 234), 0);
+
+    /* un tir entre les boss touche le captif : perdu, effacé, sans double */
+    int touches = 0;
+    for (int x = 80; x < 120; x++) {
+        repart(); donne_captif(0); images(20, 0);
+        met("jx", x); calme(); images(3, TIR); images(60, 0);
+        if (captif()) continue;
+        touches++; CHECK_EQ(env(0)[0], 2); CHECK_EQ(o("doublef"), 0); CHECK_EQ(compte(0, 219, 234), 0);
+    }
+    CHECK(touches >= 3);
+
+    /* double fighter : deux vaisseaux entiers, sans trace, deux tirs, bords */
+    repart(); images(8, 0); int un = blancs();
+    met("doublef", 1); images(8, 0); CHECK_EQ(blancs(), 2 * un);
+    calme(); images(30, DROITE); images(8, 0); CHECK_EQ(blancs(), 2 * un); copie("build/double.ppm");
+    calme(); images(50, GAUCHE); images(8, 0); CHECK_EQ(blancs(), 2 * un);
+    images(2, TIR); images(2, 0); CHECK(m->ram[S("tir_t") + 1]); CHECK(m->ram[S("tir_t") + 3]);
+    calme(); images(120, DROITE); CHECK(o("jx") + 32 <= 255); CHECK(o("jx") >= 219);
+
+    /* le double est deux fois plus large à toucher : bombes, puis contacts */
+    int bombes[2] = {0}, contacts[2] = {0};
+    for (int d = 0; d < 2; d++) for (int x = 90; x < 170; x++) {
+        repart(); met("doublef", d); met("jx", 120); m->ram[S("gou_t")] = (uint8_t)x; m->ram[S("gou_t") + 1] = 60; bombes[d] += perd();
+        repart(); met("doublef", d); met("jx", 120); plonge(20, x, 60); contacts[d] += perd();
+    }
+    CHECK_EQ(bombes[0], 17); CHECK_EQ(bombes[1], 33); CHECK_EQ(contacts[0], 23); CHECK_EQ(contacts[1], 39);
+    repart(); met("doublef", 1); met("touche_j", 1); images(90, 0); CHECK_EQ(o("doublef"), 0);
+
+    /* un vaisseau libéré au bord droit tient dans l'écran */
+    repart(); images(45, DROITE); CHECK_EQ(o("jx"), 237); donne_captif(0); env(0)[10] = 1; m->ram[S("tir_t")] = (uint8_t)(env(0)[6] + 7); m->ram[S("tir_t") + 1] = 196;
+    images(20, 0); CHECK_EQ(o("doublef"), 1); CHECK(o("jx") + 32 <= 255); CHECK_EQ(blancs(), 2 * un);
+
+    /* un boss part avec deux papillons */
+    int vus = 0;
+    for (int g = 0; g < 256; g++) {
+        repart(); met("hasard", g); met("delai", 1); images(3, 0);
+        int boss = 0, papillons = 0;
+        for (int i = 0; i < NENN; i++) if (env(i)[0] == 5) { boss += env(i)[1] == 2; papillons += env(i)[1] == 1; }
+        if (boss) { vus++; CHECK_EQ(boss, 1); CHECK_EQ(papillons, 2); }
+        if (failures) break;
+    }
+    CHECK(vus > 0);
+    free(depart);
+}
+
 static void joueur(char **v)
 {
     demarre(v[1]); commence();
@@ -199,7 +265,7 @@ static void joueur(char **v)
         if (failures) break;
         if (i == 420) copie("build/action.ppm");
     }
-    CHECK_EQ(fronts, 5); CHECK(manquees * 5 < total);
+    CHECK_EQ(fronts, 5); CHECK(manquees * 20 < total * 3);
     printf("joueur automatique : %d points, %d images manquées pour %d pas de jeu, %d ennemis en vol au plus\n", score(), manquees, total, plus);
 }
 
@@ -221,6 +287,7 @@ int main(int c, char **v)
     m = calloc(1, sizeof *m); squale_init(m); squale_open_rom(m);
 
     if (!strcmp(v[4], "regles")) regles(v);
+    else if (!strcmp(v[4], "capture")) capture(v);
     else if (!strcmp(v[4], "joueur")) joueur(v);
     else if (!strcmp(v[4], "cassette")) cassette(v);
     else return 2;

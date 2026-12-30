@@ -2,9 +2,9 @@
 
 Clone de Galaga pour le Squale d'Apollo 7 (6809, 1984). Détruisez les escadrilles ennemies.
 
-![Une escadrille arrive ; un défi](docs/ecrans.png)
+![Un boss lance son rayon ; le double fighter pendant un défi](docs/ecrans.png)
 
-**Version 0.6.0.** Essayé dans l'émulateur Phosquale, **jamais sur un vrai Squale**.
+**Version 0.6.1.** Essayé dans l'émulateur Phosquale, **jamais sur un vrai Squale**.
 
 ⚠️ Avertissement : ce programme est un programme généré par Claude Code sous la supervision d'un être humain : il a été utilisé pour améliorer, développer, rendre compatible ou traduire ce logiciel.
 
@@ -16,7 +16,7 @@ Il faut `gcc`, `make` et le dossier [Phosquale](https://github.com/benedictemart
 make                # build/tourmente.rom (cartouche) et build/tourmente.wav (cassette)
 make run            # par la cartouche
 make run-cassette   # par la cassette
-make -j3 tests
+make -j4 tests
 ```
 
 ## Jouer
@@ -34,7 +34,7 @@ Flèches gauche et droite : bouger. Espace : tirer. La manette 1 marche aussi.
 - Trente-deux ennemis en grille statique : quatre bosses, huit papillons, vingt abeilles. Les ennemis arrivent en vol par huit escadrilles de quatre, puis décrochent du front. Abattus en vol, ils rapportent le double.
 - Le boss emmène deux papillons escortes quand il pique.
 - L'abeille cible votre position au moment du décollage et lâche des bombes en plongeant.
-- **Capture** : un boss intact peut capturer votre vaisseau avec un rayon tracteur cyan. Le fighter capturé apparaît au-dessus du boss dans la formation. Abattre le boss capteur libère le vaisseau et vous donne un **double fighter** : deux vaisseaux côte à côte, double puissance de feu. Tirer sur le captif le détruit.
+- **Capture** : au milieu de son piqué, un boss intact peut s'arrêter et lancer un rayon tracteur. Pris dessous, vous perdez une vie et votre vaisseau attend dans la formation, au-dessus et à droite du boss. Abattre ce boss vous le rend : **double fighter**, deux tirs à la fois, mais deux fois plus large à toucher. Un tir sur le captif, entre deux boss, le détruit. Le double ne coûte qu'une vie, mais il est perdu d'un coup.
 - Un stage sur quatre est un défi : seize ennemis inoffensifs traversent le ciel. Dix points chacun, dix de plus à la fin, 500 pour un sans-faute.
 - Un choc ou une bombe coûte une vie. La partie finit sans vie.
 - Front dissipé : 50 points de bonus et stage suivant.
@@ -42,7 +42,7 @@ Flèches gauche et droite : bouger. Espace : tirer. La manette 1 marche aussi.
 
 ## Documentation
 
-[Architecture](docs/ARCHITECTURE.md) · [Plan agile](docs/AGILE_PLAN.md) · [Décision : un jeu original](docs/adr/0001-jeu-original.md)
+[Architecture](docs/ARCHITECTURE.md) · [Plan agile](docs/AGILE_PLAN.md) · Décisions : [un jeu original](docs/adr/0001-jeu-original.md), remplacée par [un clone de Galaga](docs/adr/0002-clone-de-galaga.md)
 
 ## Licence
 

@@ -4,7 +4,7 @@
 |---|---|
 | `src/tourmente.asm` | le jeu, chargé en C100 |
 | `src/tourmente.txt` | les dessins, convertis en traits par l'outil `sprites` de Phosquale |
-| `tests/test_tourmente.c` | trois parties indépendantes : règles et écran, joueur automatique et cadence, cassette |
+| `tests/test_tourmente.c` | quatre parties indépendantes : règles et écran, capture et double, joueur automatique et cadence, cassette |
 
 L'EF9365 n'a ni sprite ni double image : tout est tracé en traits, dans les 17 472 cycles d'une image.
 
@@ -13,7 +13,9 @@ L'EF9365 n'a ni sprite ni double image : tout est tracé en traits, dans les 17 
 - Le fighter et les tirs glissent : seuls les points qui changent sont tracés.
 - Le fighter est retracé en entier toutes les quatre images, ce qui bouche les trous laissés par les croisements.
 
-Cadence mesurée dans l'émulateur avec un joueur automatique : 537 images manquées pour 3 555 pas de jeu, onze ennemis en vol au plus (à optimiser).
+Cadence mesurée dans l'émulateur avec un joueur automatique : 458 images manquées pour 3 547 pas de jeu, soit 13 %, onze ennemis en vol au plus. Le test refuse 15 % ; le but reste 10 %.
+
+Place : le programme et ses variables finissent en DF46, il reste 185 octets avant DFFF. Le « libre » affiché par `asmram` compte aussi les variables, il ne faut pas s'y fier.
 
 ## Ennemis
 
@@ -25,13 +27,9 @@ Le boss vaut 150 points en formation et 300 en vol (via `tue_boss` : appels mult
 
 ## Capture et double fighter
 
-Un boss intact (E_V=2, `capte`=0) peut lancer un rayon tracteur cyan en bas du piqué au lieu de remonter. Pendant 24 images, le boss reste à y=YJOU+2 et affiche le sprite `ray_spr` en dessous. Si `|boss_x - jx| < 12`, le fighter est capturé : `capte` pointe sur le boss, `touche_j` est incrémenté (perte de vie). La collision standard est inhibée pendant le rayon (`ray_cpt > 0`).
-
-Le fighter capturé est dessiné au-dessus du boss capteur dans la formation (sprite `captif`, couleurs sombres). Variables : `capte` (2 octets, pointeur vers le boss capteur, 0=aucun), `doublef` (0 ou 1), `ray_cpt` (compteur du rayon).
-
-Quand le boss capteur est tué (`tue_boss` : `CMPY capte`), `doublef` passe à 1 et `capte` est effacé. Tirer sur le captif en formation (vérification après la boucle `tirs_e`) le détruit sans libération.
-
-En mode double : `joueur` dessine un second vaisseau (sprite `captif`) à jx+12, et chaque tir lance deux projectiles (jx+7 et jx+19). Le double est perdu à la mort (`blesse`).
+- **Rayon** : en passant à la hauteur `YRAY`, un boss intact s'arrête une fois sur deux, s'il n'y a ni captif, ni double, ni autre rayon, et si le cône tient dans l'écran. `ray_b` pointe ce boss, `ray_cpt` compte `TRAY` pas de deux images. Le cône a quatre tranches (`rayon0` à `rayon3`), une par pas : elles descendent, sont retracées en tournant, puis s'effacent. `ray_off` efface tout d'un coup, à la capture ou à la mort du boss.
+- **Captif** : `capte` pointe le boss capteur (0 : aucun). Le captif reste dans la formation, même quand ce boss plonge. Il est décalé de 11 points à droite (`cap_pos`) : à la verticale du boss, celui-ci arrêterait tous les tirs.
+- **Double** : `doublef`. Le second vaisseau est à `LDBL` points du premier. Contacts, bombes et bord droit en tiennent compte.
 
 ## Pause
 

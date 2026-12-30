@@ -57,8 +57,20 @@ Construction sans avertissement, `make tests` réussi, documentation et journal 
 |---|---|
 | US-25 Le Boss capture le fighter avec un rayon tracteur | fait |
 | US-26 Abattre un Boss capteur libère le vaisseau : double fighter | fait |
-| US-27 Tirer sur son propre vaisseau capturé le détruit | fait |
-| US-28 Le double fighter est plus large : double puissance, plus vulnérable | fait |
+| US-27 Tirer sur son propre vaisseau capturé le détruit | fait en 0.6.1 (inopérant en 0.6.0) |
+| US-28 Le double fighter est plus large : double puissance, plus vulnérable | fait en 0.6.1 (pas plus vulnérable en 0.6.0) |
+
+## Correctifs, version 0.6.1 (2026-12-30) : terminé
+
+| Correctif | État |
+|---|---|
+| Le rayon est un cône lancé de haut ; il s'efface, même si son boss est abattu | fait |
+| Un rayon ne dérègle plus les autres ennemis ni leurs contacts | fait |
+| Le double ne laisse plus de trace et tient dans l'écran | fait |
+| Le boss part avec deux papillons, jamais avec un autre boss | fait |
+| Suite de tests `capture` | fait |
+
+À traiter avant le sprint 7 : libérer de la place (185 octets restants) et ramener les images manquées sous 10 %.
 
 ## Sprint 7, version 0.7.0 : Challenging Stage fidèle et scoring
 
