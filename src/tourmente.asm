@@ -3,7 +3,7 @@
         INCLUDE "../build/depart.inc"
 
 ; ---------- réglages ----------
-NENN    EQU 16                  ; ennemis d'un front
+NENN    EQU 32                  ; ennemis d'un front : 4 boss, 8 papillons, 20 abeilles
 NTIR    EQU 2
 NGOU    EQU 4
 NECL    EQU 3
@@ -51,7 +51,7 @@ titre_t LDA ,Y+
         JSR texte
         BRA titre_t
 titre_d LDX #abeille
-        LDD #$3C97              ; x, y du haut
+        LDD #$3C97
         JSR sprite
         LDX #papillon
         LDB #131
@@ -59,12 +59,12 @@ titre_d LDX #abeille
         LDX #boss
         LDB #111
         JSR sprite
-        LDX #record             ; le record
+        LDX #record
         LDA #126
         LDB #16
         JSR nombre
         JSR mus_deb
-titre_l JSR trame               ; attend que le tir soit relâché, puis appuyé
+titre_l JSR trame
         JSR musique
         JSR touches
         BITA #T_TIR
@@ -84,10 +84,10 @@ partie  CLR score
         LDA #3
         STA vies
 
-nouveau JSR forme               ; un front se lève
+nouveau JSR forme
         JSR annonce
 reprend JSR decor
-        LDA #$2A                ; voie B en bruit
+        LDA #$2A
         TFR A,B
         LDA #7
         JSR son
@@ -120,10 +120,10 @@ boucle  JSR trame
         JSR points
         INC front
         LBNE nouveau
-        DEC front               ; reste à 255
+        DEC front
         LBRA nouveau
 
-; fin d'une accalmie : dix points de plus par ennemi touché, 500 pour un sans-faute
+; fin d'un défi : dix points de plus par ennemi touché, 500 pour un sans-faute
 prime   JSR silence
         LDA #$22
         STA taille
@@ -135,7 +135,7 @@ prime   JSR silence
         JSR texte
         LDA #$11
         STA taille
-        LDA abattus             ; en décimal codé
+        LDA abattus
         CMPA #10
         BLO pri_u
         ADDA #6
@@ -214,7 +214,6 @@ perdu_p JSR trame
         BNE perdu_p
         LBRA titre
 
-; garde le score s'il bat le record
 garde   LDX #score
         LDU #record
         LDB #3
@@ -245,7 +244,7 @@ pau_l   JSR trame
         BSR lache
         LDA #NOIR
         BSR pau_m
-        LDD #$072A              ; de nouveau, voie B en bruit
+        LDD #$072A
         JSR son
         LBRA boucle
 abandon BSR lache
@@ -261,12 +260,12 @@ lache   JSR trame
         TSTA
         BNE lache
         RTS
-commande LDA #$BF               ; ligne de P
+commande LDA #$BF
         STA CLAVA
         LDB CLAVB
         COMB
         ANDB #1
-        LDA #$FD                ; ligne d'Échap
+        LDA #$FD
         STA CLAVA
         LDA CLAVB
         COMA
@@ -277,32 +276,25 @@ commande LDA #$BF               ; ligne de P
         RTS
 
 ; ---------- mise en place ----------
-forme   LDA front
-        LSRA
-        LSRA
-        STA reste
-        LDA front
-        SUBA reste
-        ANDA #3
-        ASLA
-        LDX #formes
-        LDX A,X
-        LDY #ennemis
+; grille fixe de 32 ennemis, types lus dans la table
+forme   LDY #ennemis
+        LDU #grille
         CLRB
 forme_l LDA #1
         STA E_ETAT,Y
         CLR E_OY,Y
         BSR route
-        LDA ,X+
+        LDA ,U+
         STA E_HX,Y
-        LDA ,X+
+        LDA ,U+
         STA E_HY,Y
         LDA front
         ANDA #3
         CMPA #3
         BEQ forme_3
-        LDA ,X+
-forme_3 STA E_TYPE,Y            ; 3 : même type pour l'accalmie (abeille)
+        LDA ,U
+forme_3 LEAU 1,U
+        STA E_TYPE,Y
         CMPA #2
         BEQ forme_2
         LDA #1
@@ -313,14 +305,12 @@ forme_2 STA E_V,Y
         BNE forme_l
         STB vivants
         CLR abattus
-        CLR balance
         CLR touche_j
-        LDA #1
-        STA sens
         LDA #117
         STA jx
         RTS
 
+; trajectoire d'arrivée de l'ennemi numéro B, par escadrilles de quatre
 route   PSHS B,X
         ANDB #3
         LDA #5
@@ -330,12 +320,13 @@ route   PSHS B,X
         LSRB
         LSRB
         PSHS B
-        LDA #50
+        LDA #30
         MUL
         ADDB E_T,Y
         STB E_T,Y
         LDB front
         ANDB #3
+        ASLB
         ASLB
         ASLB
         ADDB ,S+
@@ -578,23 +569,42 @@ tirs_s  PULS B
         BNE tirs_l
         RTS
 
+; l'ennemi Y disparaît : points, éclat
 tue     LDA E_ETAT,Y
         STA en_vol
         CLR E_ETAT,Y
         DEC vivants
         INC abattus
         LDB E_TYPE,Y
+        CMPB #2
+        BEQ tue_boss
         LDX #valeurs
         LDA B,X
         JSR points
-        LDB E_TYPE,Y            ; en vol : points doublés
         CMPB #3
         BEQ tue_v
         LDA en_vol
         CMPA #3
         BLO tue_v
+        LDB E_TYPE,Y
         LDX #valeurs
         LDA B,X
+        JSR points
+        BRA tue_v
+tue_boss LDA #$50              ; boss : 150 en formation (3×50)
+        JSR points
+        LDA #$50
+        JSR points
+        LDA #$50
+        JSR points
+        LDA en_vol
+        CMPA #3
+        BLO tue_v
+        LDA #$50               ; en vol : 300 au total (3×50 de plus)
+        JSR points
+        LDA #$50
+        JSR points
+        LDA #$50
         JSR points
 tue_v   LDA #11
         STA s_bruit
@@ -654,19 +664,9 @@ efface_e LDB E_OY,Y
         JMP sprite
 eff_r   RTS
 
+; le front : grille fixe, huit groupes de quatre retracés en tournant
 rang    LDA tic
         ANDA #7
-        BNE rang_0
-        LDA balance
-        ADDA sens
-        STA balance
-        CMPA #12
-        BEQ rang_i
-        CMPA #-12
-        BNE rang_0
-rang_i  NEG sens
-rang_0  LDA tic
-        ANDA #3
         LDB #4*E_L
         MUL
         LDY #ennemis
@@ -676,9 +676,7 @@ rang_l  PSHS B
         LDA E_ETAT,Y
         CMPA #2
         BNE rang_s
-        LDA E_HX,Y
-        ADDA balance
-        LDB E_HY,Y
+        LDD E_HX,Y
         STD E_X,Y
         BSR trace_e
 rang_s  PULS B
@@ -687,6 +685,7 @@ rang_s  PULS B
         BNE rang_l
         RTS
 
+; ceux qui volent : une image sur deux, par moitiés
 piques  CLR npique
         CLR arrivent
         LDY #ennemis
@@ -753,7 +752,7 @@ pas_3   INC E_T,Y
         BNE pas_c
         JSR pleut
 pas_c   JSR trace_e
-        LDA E_Y,Y               ; contre le fighter ?
+        LDA E_Y,Y
         CMPA #YJOU+11
         BHI pas_r
         LDA E_X,Y
@@ -792,8 +791,8 @@ sui_f   CLR E_T,Y
         DEC vivants
         JMP efface_e
 
+; retour vers la place dans le front, par pas de deux
 retour  LDA E_HX,Y
-        ADDA balance
         LDB E_X,Y
         BSR vers
         STB E_X,Y
@@ -825,12 +824,16 @@ vers_n  LDA #1
 vers_o  CLR ,S
         PULS A,PC
 
-; abeille : plonge tout droit, puis remonte
-v_abeille LDA E_Y,Y
-        SUBA #6
+; abeille : vise le joueur en plongeant
+v_abeille LDA E_CIB,Y
+        LDB E_X,Y
+        JSR vers
+        STB E_X,Y
+        LDA E_Y,Y
+        SUBA #4
         STA E_Y,Y
         CMPA #YJOU
-        BHS nua_r
+        BHS v_r
         JSR efface_e
         LDA #236
         STA E_Y,Y
@@ -850,33 +853,33 @@ v_papillon LDA jx
         LDA E_T,Y
         ANDA #15
         CMPA #10
-        BNE nua_1
+        BNE v_1
         JSR pleut
-nua_1   LDA E_Y,Y
+v_1     LDA E_Y,Y
         CMPA #100
-        BHI nua_r
+        BHI v_r
         INC E_ETAT,Y
-nua_r   RTS
+v_r     RTS
 
 ; boss : descend en larges lacets
 v_boss  LDA E_T,Y
         BITA #8
-        BNE cyc_g
+        BNE v_bg
         LDA E_X,Y
         CMPA #234
-        BHS cyc_d
+        BHS v_bd
         ADDA #6
-        BRA cyc_x
-cyc_g   LDA E_X,Y
+        BRA v_bx
+v_bg    LDA E_X,Y
         CMPA #6
-        BLO cyc_d
+        BLO v_bd
         SUBA #6
-cyc_x   STA E_X,Y
-cyc_d   LDA E_Y,Y
+v_bx    STA E_X,Y
+v_bd    LDA E_Y,Y
         SUBA #4
         STA E_Y,Y
         CMPA #YJOU
-        BHS nua_r
+        BHS v_r
         JSR efface_e
         LDA #236
         STA E_Y,Y
@@ -908,30 +911,23 @@ att_b   LDB #7
         SUBA reste
         STA delai
         LDA npique
-        CMPA #2
+        CMPA #3
         BHS att_r
         BSR choisit
         BEQ att_r
-        LDB #1
-        LDA front
-        BEQ att_e
-        INCB
-att_e   LDA E_TYPE,Y
-        CMPA #2
-        BNE att_f
-        INCB
-att_f   STB escorte
-att_g   LDA E_ETAT,Y
-        CMPA #2
-        BNE att_h
         BSR lance
-att_h   LEAY E_L,Y
-        CMPY #ennemis+NENN*E_L
-        BHS att_r
-        DEC escorte
-        BNE att_g
+        LDA E_TYPE,Y
+        CMPA #2
+        BNE att_1
+        BSR escort
+        BSR escort
+        BRA att_r
+att_1   LDA front
+        BEQ att_r
+        BSR escort
 att_r   RTS
 
+; l'ennemi Y décroche : il vire vers le milieu, puis plonge
 lance   LDA #5
         STA E_ETAT,Y
         LDA #3
@@ -945,19 +941,23 @@ lance   LDA #5
         BLO lan_1
         INC E_M,Y
 lan_1   CLR E_T,Y
-        JSR alea
-        ANDA #7
-        CMPA #4
-        BLO att_c
-        SUBA #4
-att_c   ASLA
-        ASLA
-        ASLA
-        ASLA
-        ADDA #40
+        LDA jx
         STA E_CIB,Y
         RTS
 
+; l'ennemi en place suivant dans la table rejoint l'attaque
+escort  PSHS Y
+esc_l   LEAY E_L,Y
+        CMPY #ennemis+NENN*E_L
+        BHS esc_n
+        LDA E_ETAT,Y
+        CMPA #2
+        BNE esc_l
+        BSR lance
+esc_n   PULS Y
+        RTS
+
+; un ennemi en place, au hasard, dans Y ; BEQ ensuite : aucun
 choisit JSR alea
         ANDA #NENN-1
         LDB #NENN
@@ -1060,8 +1060,7 @@ affiche LDA change
         JSR nombre
 aff_r   RTS
 
-; vies : petits vaisseaux en bas à gauche
-aff_vies LDA #NOIR               ; efface la zone
+aff_vies LDA #NOIR
         STA REG1
         JSR attente
         CLR XH
@@ -1097,7 +1096,6 @@ aff_vies LDA #NOIR               ; efface la zone
         JSR sprite
 aff_vr  RTS
 
-; drapeaux de stage en bas à droite
 aff_draps LDA #NOIR
         STA REG1
         JSR attente
@@ -1345,7 +1343,8 @@ chant   FCB LA3,0,RE4,0,0,MI4,FA4,0
 dessins FDB abeille,papillon,boss,abeille
 effaces FDB abeille_e,papillon_e,boss_e,abeille_e
 allures FDB v_abeille,v_papillon,v_boss,v_papillon
-valeurs FCB $50,$80,$50,$10
+valeurs FCB $50,$80,$00,$10
+; trajectoires
 vols    FCB 0,90
         FDB vol_a
         FCB 40,236
@@ -1359,19 +1358,16 @@ vol_b   FCB 12,0,-5,10,4,-4,10,5,0,6,4,4,0
 vol_c   FCB 12,5,2,8,4,5,8,5,0,8,4,-5,15,5,3,0
 vol_d   FCB 16,0,-5,8,4,-4,10,5,0,8,4,4,16,3,5,0
 virage  FCB 3,2,3,3,4,0,3,4,-3,3,1,-5,0
-routes  FCB 0,1,2,3
-        FCB 2,1,3,0
-        FCB 1,1,2,2
-        FCB 4,5,6,7
-formes  FDB f_coin,f_anneau,f_cellules,f_averse
-f_coin  FCB 24,160,0,48,172,0,72,184,0,96,196,0,120,196,0,144,184,0,168,172,0,192,160,0
-        FCB 24,182,0,48,194,1,72,206,1,96,218,2,120,218,2,144,206,1,168,194,1,192,182,0
-f_anneau FCB 184,184,0,174,206,1,148,222,1,112,228,2,76,222,1,50,206,1,40,184,0,50,162,0
-        FCB 76,146,0,112,140,0,148,146,0,174,162,0,86,184,1,112,196,2,138,184,1,112,170,1
-f_cellules FCB 32,220,1,56,220,1,80,220,1,32,200,0,56,200,2,80,200,0,44,180,0,68,180,0
-        FCB 144,190,1,168,190,1,192,190,1,144,170,0,168,170,2,192,170,0,156,150,0,180,150,0
-f_averse FCB 24,228,2,48,218,1,72,208,1,96,198,1,120,188,1,144,178,1,168,168,1,192,158,2
-        FCB 24,194,0,48,184,0,72,174,0,96,164,0,120,154,0,144,144,0,168,134,0,192,124,0
+; huit escadrilles par forme de front
+routes  FCB 0,2,4,6,1,3,5,7
+        FCB 2,4,6,0,3,5,7,1
+        FCB 4,0,2,6,5,1,3,7
+        FCB 0,2,4,6,1,3,5,7
+; grille fixe : x, y, type pour chacun des 32 ennemis
+grille  FCB 88,218,2,110,218,2,132,218,2,154,218,2
+        FCB 44,202,1,66,202,1,88,202,1,110,202,1,132,202,1,154,202,1,176,202,1,198,202,1
+        FCB 22,186,0,44,186,0,66,186,0,88,186,0,110,186,0,132,186,0,154,186,0,176,186,0,198,186,0,220,186,0
+        FCB 22,170,0,44,170,0,66,170,0,88,170,0,110,170,0,132,170,0,154,170,0,176,170,0,198,170,0,220,170,0
 air     FDB 332,279,249,186,209,166,0
 
 t_titre FCC "SQ GALAGA",0
@@ -1423,8 +1419,6 @@ jx      RMB 1
 appui   RMB 1
 tic     RMB 1
 cadence RMB 1
-balance RMB 1
-sens    RMB 1
 delai   RMB 1
 delai_g RMB 1
 npique  RMB 1

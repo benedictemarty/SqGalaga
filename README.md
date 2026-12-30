@@ -4,7 +4,7 @@ Clone de Galaga pour le Squale d'Apollo 7 (6809, 1984). Détruisez les escadrill
 
 ![Une escadrille arrive ; un défi](docs/ecrans.png)
 
-**Version 0.4.0.** Essayé dans l'émulateur Phosquale, **jamais sur un vrai Squale**.
+**Version 0.5.0.** Essayé dans l'émulateur Phosquale, **jamais sur un vrai Squale**.
 
 ⚠️ Avertissement : ce programme est un programme généré par Claude Code sous la supervision d'un être humain : il a été utilisé pour améliorer, développer, rendre compatible ou traduire ce logiciel.
 
@@ -31,10 +31,12 @@ Flèches gauche et droite : bouger. Espace : tirer. La manette 1 marche aussi.
 | Papillon | 80 | 160 | vous suit en plongeant |
 | Boss | 150 | 300 | descend en lacets ; deux tirs |
 
-- Les ennemis arrivent en vol, par escadrilles de quatre, puis décrochent du front en virant, seuls ou à plusieurs. Abattus en vol, ils rapportent le double.
+- Trente-deux ennemis en grille statique : quatre bosses, huit papillons, vingt abeilles. Les ennemis arrivent en vol par huit escadrilles de quatre, puis décrochent du front. Abattus en vol, ils rapportent le double.
+- Le boss emmène deux papillons escortes quand il pique.
+- L'abeille cible votre position au moment du décollage et lâche des bombes en plongeant.
 - Un stage sur quatre est un défi : seize ennemis inoffensifs traversent le ciel. Dix points chacun, dix de plus à la fin, 500 pour un sans-faute.
 - Un choc ou une bombe coûte une vie. La partie finit sans vie.
-- Front dissipé : 50 points de bonus et stage suivant. Quatre formes de front tournent, de plus en plus vite.
+- Front dissipé : 50 points de bonus et stage suivant.
 - Le record est perdu à l'extinction.
 
 ## Documentation

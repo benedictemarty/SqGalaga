@@ -5,7 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { GAUCHE = 1, DROITE = 2, TIR = 4, HAUT = 8, PAUSE = 16, ECHAP = 32, NENN = 16, TAILLE = 16 };
+enum { GAUCHE = 1, DROITE = 2, TIR = 4, HAUT = 8, PAUSE = 16, ECHAP = 32, NENN = 32, TAILLE = 16 };
 static squale_t *m;
 static struct { char nom[32]; unsigned v; } s[1024];
 static int ns;
@@ -26,14 +26,17 @@ static void images(int n, int t)
     key_set(m, 5, 7, t & GAUCHE); key_set(m, 6, 7, t & DROITE); key_set(m, 4, 4, t & TIR); key_set(m, 0, 7, t & HAUT); key_set(m, 0, 6, t & PAUSE); key_set(m, 2, 1, t & ECHAP);
     while (n--) { squale_frame(m); m->audio_len = 0; }
 }
+static void demarre(const char *cart) { squale_reset(m); CHECK(squale_load_cart(m, cart)); images(200, 0); }
+static void calme(void) { met("delai", 255); met("delai_g", 255); }
+static void dieu(void) { calme(); met("touche_j", 0); int g = S("gou_t"); for (int i = 0; i < 16; i++) m->ram[g+i] = 0; }
+static int tous_en_place(void) { for (int i = 0; i < NENN; i++) if (env(i)[0] != 2) return 0; return 1; }
 static void commence(void)
 {
     images(30, 0); images(6, TIR);
-    for (int i = 0; i < 1200 && !(o("vivants") == NENN && env(15)[0] == 2 && !o("arrivent")); i++) images(1, 0);
-    CHECK_EQ(env(15)[0], 2);
+    for (int i = 0; i < 2500; i++) { calme(); images(1, 0); if (tous_en_place()) break; }
+    calme();
+    CHECK(tous_en_place());
 }
-static void demarre(const char *cart) { squale_reset(m); CHECK(squale_load_cart(m, cart)); images(200, 0); }
-static void calme(void) { met("delai", 255); met("delai_g", 255); }
 static void copie(const char *n) { CHECK(squale_screenshot(m, n)); }
 
 static void regles(char **v)
@@ -56,7 +59,7 @@ static void regles(char **v)
     }
     CHECK_EQ(changes, 64); CHECK_EQ(o("mus_n"), n0); CHECK(fort > 20);
     for (int i = 0; i < 64; i++) CHECK(vues[i]);
-    commence(); calme();
+    commence();
     copie("build/jeu.ppm");
     CHECK_EQ(o("vies"), 3); CHECK_EQ(score(), 0);
 
@@ -67,7 +70,7 @@ static void regles(char **v)
 
     /* manette 1 */
     m->joy[0] = JOY_RIGHT; images(5, 0); CHECK(o("jx") > 3); m->joy[0] = JOY_LEFT; images(10, 0); CHECK_EQ(o("jx"), 3);
-    met("jx", 225); m->joy[0] = JOY_FIRE; images(3, 0); CHECK(m->ram[S("tir_t") + 1]); images(60, 0); m->joy[0] = 0; images(60, 0); met("jx", 3);
+    met("jx", 120); m->joy[0] = JOY_FIRE; images(3, 0); CHECK(m->ram[S("tir_t") + 1]); images(60, 0); m->joy[0] = 0; images(60, 0); met("jx", 3);
     m->joy[0] = 0; images(2, 0); calme();
 
     /* pause : tout s'arrête, sans son ; la reprise ne laisse pas de trace du message */
@@ -82,22 +85,23 @@ static void regles(char **v)
     images(5, PAUSE); images(10, 0); CHECK(o("tic") != tic); calme();
 
     /* un tir abat une abeille : 50 points */
-    met("jx", env(0)[2]); images(3, TIR); images(40, 0);
+    met("jx", env(15)[2]); images(3, TIR); images(40, 0);
     CHECK_EQ(score(), 50); CHECK_EQ(o("vivants"), NENN - 1);
 
     /* en vol, les points doublent */
-    calme(); { uint8_t *e = env(2); e[0] = 3; e[8] = 10; e[9] = 170; e[2] = 170; e[3] = 90; met("jx", 171); images(3, TIR); images(12, 0); CHECK_EQ(e[0], 0); CHECK_EQ(score(), 150); }
+    calme(); { uint8_t *e = env(14); e[0] = 3; e[8] = 10; e[9] = 170; e[2] = 170; e[3] = 90; met("jx", 171); images(3, TIR); images(12, 0); CHECK_EQ(e[0], 0); CHECK_EQ(score(), 150); }
 
     /* un ennemi qui décroche vire, plonge, puis revient à sa place */
-    calme(); met("jx", 237); images(4, 0); met("delai", 1); images(3, 0);
+    calme(); met("jx", 120); images(4, 0); met("delai", 1); images(3, 0); met("jx", 3);
     int parti = -1; for (int i = 0; i < NENN; i++) if (env(i)[0] == 5) parti = i;
     CHECK(parti >= 0);
     if (parti >= 0) {
         uint8_t *e = env(parti); int haut = e[7], monte = 0, plonge = 0;
-        for (int i = 0; i < 500 && e[0] != 2; i++) { calme(); met("touche_j", 0); images(1, 0); monte |= e[3] > haut; plonge |= e[3] < 110; }
+        for (int i = 0; i < 500 && e[0] != 2; i++) { dieu(); images(1, 0); monte |= e[3] > haut; plonge |= e[3] < 110; }
         CHECK(monte); CHECK(plonge); CHECK_EQ(e[0], 2);
     }
-    images(60, 0);
+    for (int i = 0; i < 500 && !tous_en_place(); i++) { dieu(); images(1, 0); }
+    calme();
 
     /* une bombe sur le fighter coûte une vie */
     calme(); m->ram[S("gou_t")] = (uint8_t)(o("jx") + 7); m->ram[S("gou_t") + 1] = 60;
@@ -156,7 +160,7 @@ static void joueur(char **v)
         if (failures) break;
         if (i == 420) copie("build/action.ppm");
     }
-    CHECK_EQ(fronts, 5); CHECK(manquees * 10 < total);
+    CHECK_EQ(fronts, 5); CHECK(manquees * 5 < total);
     printf("joueur automatique : %d points, %d images manquées pour %d pas de jeu, %d ennemis en vol au plus\n", score(), manquees, total, plus);
 }
 

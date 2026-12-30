@@ -8,16 +8,20 @@
 
 L'EF9365 n'a ni sprite ni double image : tout est tracé en traits, dans les 17 472 cycles d'une image.
 
-- Le front se balance par quarts : quatre ennemis retracés par image.
-- Les ennemis en vol bougent une image sur deux, par moitiés. Les trajectoires sont des tables (`vols`, `virage`) de morceaux : nombre de pas, dx, dy ; `routes` les attribue aux escadrilles, avec miroir.
+- La grille statique (32 ennemis) est retracée par huitièmes : quatre ennemis par image, cycle complet en huit images.
+- Les ennemis en vol bougent une image sur deux, par moitiés. Les trajectoires sont des tables (`vols`, `virage`) de morceaux : nombre de pas, dx, dy ; `routes` les attribue aux huit escadrilles, avec miroir.
 - Le fighter et les tirs glissent : seuls les points qui changent sont tracés.
 - Le fighter est retracé en entier toutes les quatre images, ce qui bouche les trous laissés par les croisements.
 
-Cadence mesurée dans l'émulateur avec un joueur automatique : 20 images manquées pour 2 485 pas de jeu, sept ennemis en vol au plus.
+Cadence mesurée dans l'émulateur avec un joueur automatique : 537 images manquées pour 3 555 pas de jeu, onze ennemis en vol au plus (à optimiser).
 
 ## Ennemis
 
-Trois types : abeille (plonge droit, 1 tir), papillon (suit le joueur, 1 tir), boss (lacets, 2 tirs). Le type 3 sert pour les défis (mêmes sprites que l'abeille, inoffensifs).
+Trente-deux ennemis en grille Galaga : quatre bosses (y=218), huit papillons (y=202), vingt abeilles (y=186 et y=170). Données dans la table `grille` (96 octets : 32 × x, y, type).
+
+Trois types : abeille (cible le joueur en x à l'envol via E_CIB, plonge droit, lâche des bombes), papillon (suit le joueur en x, piqué jusqu'à y=100), boss (lacets, 2 tirs, emmène 2 escortes papillon). Le type 3 sert pour les défis (mêmes sprites que l'abeille, inoffensifs).
+
+Le boss vaut 150 points en formation et 300 en vol (via `tue_boss` : appels multiples à `points` avec $50).
 
 ## Pause
 

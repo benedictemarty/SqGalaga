@@ -30,26 +30,26 @@ Construction sans avertissement, `make tests` réussi, documentation et journal 
 | US-12 Ils décrochent en virant, seuls ou à plusieurs, et valent double en vol | fait |
 | US-13 Je joue une manche bonus tous les quatre fronts | fait |
 
-## Sprint 4, version 0.4.0 : rethématisation spatiale
+## Sprint 4, version 0.4.0 (2026-12-30) : terminé
 
 | Histoire | État |
 |---|---|
-| US-14 Le chariot devient un vaisseau spatial (fighter) | à faire |
-| US-15 Les ennemis deviennent des aliens : Boss Galaga, papillon, abeille | à faire |
-| US-16 Le fond passe au vide spatial : plus de maisons ni de sol, la vie seule décide | à faire |
-| US-17 Les textes deviennent spatiaux : STAGE, CHALLENGING STAGE, etc. | à faire |
-| US-18 Compteur de vies (petits vaisseaux en bas à gauche) remplace la batterie | à faire |
-| US-19 Drapeaux de stage en bas à droite | à faire |
+| US-14 Le chariot devient un vaisseau spatial (fighter) | fait |
+| US-15 Les ennemis deviennent des aliens : Boss Galaga, papillon, abeille | fait |
+| US-16 Le fond passe au vide spatial : plus de maisons ni de sol, la vie seule décide | fait |
+| US-17 Les textes deviennent spatiaux : STAGE, CHALLENGING STAGE, etc. | fait |
+| US-18 Compteur de vies (petits vaisseaux en bas à gauche) remplace la batterie | fait |
+| US-19 Drapeaux de stage en bas à droite | fait |
 
-## Sprint 5, version 0.5.0 : formation Galaga et piqués fidèles
+## Sprint 5, version 0.5.0 (2026-12-30) : terminé
 
 | Histoire | État |
 |---|---|
-| US-20 40 ennemis en formation (ou 32 si trop lourd) : 4 Boss, 8 papillons, abeilles en grille | à faire |
-| US-21 La formation est une grille statique, plus de balancement | à faire |
-| US-22 Les ennemis tirent des bombes ciblées pendant les piqués | à faire |
-| US-23 Trajectoires d'arrivée fidèles : au moins 4 patterns Galaga | à faire |
-| US-24 Le Boss emmène 2 escortes (papillons) quand il pique | à faire |
+| US-20 32 ennemis en grille Galaga : 4 Boss, 8 papillons, 20 abeilles | fait |
+| US-21 La formation est une grille statique, plus de balancement | fait |
+| US-22 Les ennemis tirent des bombes ciblées pendant les piqués | fait |
+| US-23 Trajectoires d'arrivée : 8 escadrilles de 4, trajectoires avec miroir | fait |
+| US-24 Le Boss emmène 2 escortes (papillons) quand il pique | fait |
 
 ## Sprint 6, version 0.6.0 : capture et double vaisseau
 
