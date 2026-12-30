@@ -11,6 +11,8 @@ NECL    EQU 3
 YJOU    EQU 36                  ; haut du fighter
 YRAY    EQU 100                 ; haut du boss qui lance son rayon
 TRAY    EQU 40                  ; durée du rayon, en pas de deux images
+DREP    EQU $0400               ; disquette : secteur du répertoire, puis secteur des scores
+DSEC    EQU $0500
 DPIQ    EQU 64                  ; durée du sifflement d'un piqué, en images
 LDBL    EQU 16                  ; écart entre les deux vaisseaux du double
 
@@ -85,6 +87,8 @@ tir_t   RMB NTIR*2
 gou_t   RMB NGOU*2
 ecl_t   RMB NECL*3
 ennemis RMB NDEF*E_L
+surdisk  RMB 1                   ; non nul : lancé d'une disquette, les scores s'y gardent
+dis_ps   RMB 2                   ; piste et secteur des scores
 var_fin
 
         INCLUDE "../build/depart.inc"
@@ -96,7 +100,11 @@ deb_l   LDA CARTE
         CMPX #loin_fin
         BNE deb_l
 ; la cassette, qui range elle-même les deux morceaux, commence ici
-jeu     ORCC #$50
+jeu     CLRB
+        BRA jeu_0
+; et la disquette ici
+jeu_d   LDB #1
+jeu_0   ORCC #$50
         CLRA
         TFR A,DP
         LDS #$BF00
@@ -104,12 +112,14 @@ jeu     ORCC #$50
 jeu_v   CLR ,X+
         CMPX #var_fin
         BNE jeu_v
+        STB surdisk
         LDX #top_def
         LDY #record
 jeu_t   LDA ,X+
         STA ,Y+
         CMPY #record+NTOP*6
         BNE jeu_t
+        JSR charge
         LDX #eto_y
         LDA #44
 jeu_e   STA ,X+
@@ -530,7 +540,7 @@ sai_v   LDA #BLANC
         LDA sa_n
         CMPA #3
         BNE sai_b
-        RTS
+        JMP sauve
 sai_x   LDX sa_p
         LEAX 3,X
         LDB sa_n
@@ -561,6 +571,159 @@ lettre  STA couleur
         STA REG1
         LDA ,X
         STA EF
+        RTS
+
+; ---------- scores sur disquette ----------
+; Le fichier SQGALAGA.DAT tient en un secteur : lien et numéro (4 octets), dis_sig, le tableau, une somme.
+; Appels du moniteur, A = piste, B = secteur, X = mémoire : SWI 14 lit, 15 écrit, 16 relit ; 11 change de densité. BEQ ensuite : réussi.
+
+; au lancement : le tableau de la disquette, s'il est bon ; sinon celui du programme reste
+charge  TST surdisk
+        BEQ cha_r
+        JSR dis_ou
+        BNE cha_r
+        JSR dis_lit
+        BNE cha_r
+        JSR dis_bon
+        BNE cha_r
+        JSR somme
+        CMPA ,X
+        BNE cha_r
+        LDX #DSEC+4+8
+        LDU #record
+cha_l   LDA ,X+
+        STA ,U+
+        CMPU #record+NTOP*6
+        BNE cha_l
+cha_r   RTS
+
+; après la saisie des initiales. Le fichier est cherché à chaque fois : la disquette a pu changer
+sauve   TST surdisk
+        BEQ cha_r
+        LDA #VERT
+        STA couleur
+        LDX #t_sauve
+        LDA #98
+        LDB #30
+        JSR texte
+        JSR dis_ou
+        BNE sau_e
+        BSR dis_lit
+        BNE sau_n               ; secteur abîmé, par une coupure par exemple : récrit
+        BSR dis_bon
+        BNE sau_e               ; le fichier d'un autre programme : on n'y touche pas
+sau_n   LDX #DSEC
+        LDD #0
+sau_z   STD ,X++
+        CMPX #DSEC+256
+        BNE sau_z
+        LDD #1
+        STD DSEC+2
+        LDX #DSEC+4
+        LDU #dis_sig
+sau_s   LDA ,U+
+        STA ,X+
+        CMPX #DSEC+4+8
+        BNE sau_s
+        LDU #record
+sau_c   LDA ,U+
+        STA ,X+
+        CMPU #record+NTOP*6
+        BNE sau_c
+        BSR somme
+        STA ,X
+        LDD dis_ps
+        LDX #DSEC
+        SWI
+        FCB $15
+        BNE sau_e
+        SWI
+        FCB $16
+        BEQ cha_r
+sau_e   LDA #ROUGE
+        STA couleur
+        LDX #t_rate
+        LDA #68
+        LDB #14
+        JSR texte
+        LDB #120
+sau_t   JSR trame
+        DECB
+        BNE sau_t
+        RTS
+
+; A = somme du tableau rangé dans DSEC, X = l'octet qui la suit ; jamais juste sur un secteur de zéros
+somme   LDX #DSEC+4+8
+        LDA #$A5
+som_l   ADDA ,X+
+        CMPX #DSEC+4+8+NTOP*6
+        BNE som_l
+        RTS
+
+; BEQ ensuite : DSEC porte bien la marque du jeu
+dis_bon LDX #DSEC+4
+        LDU #dis_sig
+bon_l   LDA ,U+
+        CMPA ,X+
+        BNE bon_r
+        CMPX #DSEC+4+8
+        BNE bon_l
+bon_r   RTS
+
+; lit les scores dans DSEC, dans une densité puis dans l'autre ; après deux échecs, la densité est celle d'avant
+dis_lit BSR lit_1
+        BEQ bon_r
+        BSR densite
+        BSR lit_1
+        BEQ bon_r
+        BSR densite
+        LDA #1
+        RTS
+lit_1   LDD dis_ps
+        LDX #DSEC
+        SWI
+        FCB $14
+        RTS
+densite CLRA
+        CLRB
+        SWI
+        FCB $11
+        RTS
+
+; cherche SQGALAGA.DAT au répertoire ; BEQ ensuite : trouvé, dis_ps = sa place
+dis_ou  LDD #5                  ; piste 0, secteur 5
+        LDY #64                 ; secteurs au plus : un répertoire abîmé peut boucler
+ou_s    LDX #DREP
+        SWI
+        FCB $14
+        BNE ou_r
+        LDX #DREP+16
+ou_f    LDA ,X
+        BEQ ou_n
+        PSHS X
+        LDU #dis_nom
+ou_c    LDA ,U+
+        CMPA ,X+
+        BNE ou_a
+        CMPU #dis_nom+11
+        BNE ou_c
+        PULS X
+        LDD 17,X
+        CMPD #1                 ; un seul secteur, sinon ce n'est pas le nôtre
+        BNE ou_r
+        LDD 13,X
+        STD dis_ps
+        CLRA
+ou_r    RTS
+ou_a    PULS X
+        LEAX 24,X
+        CMPX #DREP+256
+        BNE ou_f
+        LEAY -1,Y
+        BEQ ou_n
+        LDD DREP
+        BNE ou_s
+ou_n    LDA #1
         RTS
 
 ; ---------- feuilles du titre ----------
@@ -889,7 +1052,9 @@ annonce JSR silence
         JSR efface
         LDA front
         INCA
-        LDB #'0
+        BNE ann_d0
+        DECA                    ; stage 256 : reste à 99
+ann_d0  LDB #'0
 ann_d   CMPA #10
         BLO ann_u
         SUBA #10
@@ -1993,7 +2158,9 @@ aff_draps LDA #NOIR
         STA taille
         LDA front
         INCA
-        LDB #'0
+        BNE aff_dd0
+        DECA                    ; stage 256 : reste à 99
+aff_dd0 LDB #'0
 aff_dd  CMPA #10
         BLO aff_du
         SUBA #10
@@ -2537,9 +2704,15 @@ t_bilan FCC "TIRS",0
 t_buts  FCC "AU BUT",0
 t_prec  FCC "PRECISION         %",0
 t_scor  FCC "SCORE",0
+t_sauve FCC "SAUVEGARDE"
+        FCB 0
+t_rate  FCC "SCORES NON GARDES"
+        FCB 0
 t_ini   FCC "VOS INITIALES",0
 t_inh   FCC "FLECHES : LETTRE   ESPACE : VALIDER",0
 t_top   FCC "MEILLEURS SCORES",0
+dis_nom FCC "SQGALAGADAT"
+dis_sig FCC "SQGTOP1 "
 top_def FCB 0,$10,0
         FCC "SQG"
         FCB 0,8,0

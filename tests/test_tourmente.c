@@ -1,9 +1,10 @@
 /* SPDX-License-Identifier: EUPL-1.2 */
-/* SQ GALAGA sur la machine entière : test_tourmente CARTOUCHE SYMBOLES CASSETTE PARTIE, PARTIE valant regles, capture, defis, ambiance, joueur ou cassette. Règles, écran, capture, défis et scores, étoiles et sons, cadence, joueur automatique. */
+/* SQ GALAGA sur la machine entière : test_tourmente CARTOUCHE SYMBOLES CASSETTE PARTIE, PARTIE valant regles, capture, defis, ambiance, joueur, cassette, limites ou disquette ; CASSETTE est suivie de PARTIE, puis de la DISQUETTE. Règles, écran, capture, défis et scores, étoiles et sons, cadence, joueur automatique. */
 #include "check.h"
 #include "squale.h"
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 enum { GAUCHE = 1, DROITE = 2, TIR = 4, HAUT = 8, PAUSE = 16, ECHAP = 32, NENN = 32, TAILLE = 16 };
 static squale_t *m;
@@ -438,6 +439,162 @@ static void cassette(char **v)
     met("jx", env(15)[2]); images(3, TIR); images(40, 0); CHECK_EQ(score(), 50);
 }
 
+/* ---------- disquette : démarrage et scores gardés ---------- */
+static bool copie_fichier(const char *de, const char *vers)
+{
+    FILE *f = fopen(de, "rb"), *g = fopen(vers, "wb"); int c;
+    if (f && g) while ((c = fgetc(f)) != EOF) fputc(c, g);
+    bool bon = f && g;
+    if (f) fclose(f);
+    if (g) fclose(g);
+    return bon;
+}
+static sector_t *secteur(int p, int r)
+{
+    disk_t *d = m->fdc.disk[0];
+    for (int h = 0; h < 2; h++) if (d->t[p][h]) for (int i = 0; i < d->t[p][h]->count; i++) if (d->t[p][h]->s[i].r == r) return &d->t[p][h]->s[i];
+    return NULL;
+}
+static uint8_t *entree(const char *nom)                      /* du répertoire de la disquette 0 */
+{
+    for (int p = 0, r = 5; p || r; ) {
+        sector_t *x = secteur(p, r);
+        if (!x) return NULL;
+        for (int k = 16; k < 256; k += 24) if (!memcmp(x->data + k, nom, 11)) return x->data + k;
+        p = x->data[0]; r = x->data[1];
+    }
+    return NULL;
+}
+static sector_t *scores(void) { uint8_t *e = entree("SQGALAGADAT"); return e ? secteur(e[13], e[14]) : NULL; }
+static bool au_titre(int n) { while (n--) { images(1, 0); if (n % 50 == 0 && m->cpu.pc >= 0xC100 && m->cpu.pc < S("fin") && compte(4, 200, 235) > 200) return true; } return false; }
+static void allume(const char *rom, const char *disquette)
+{
+    squale_free(m); memset(m, 0, sizeof *m); squale_init(m);
+    if (rom) CHECK(squale_load_rom(m, rom)); else squale_open_rom(m);
+    CHECK(squale_load_disk(m, 0, disquette)); squale_reset(m);
+    bool vu = au_titre(6000); CHECK(vu); if (vu) images(60, 0);
+}
+static bool rouge(void) { return compte(3, 0, 30) > 100; }
+static int finit(int milliers)                               /* une partie qui finit sur ce score, initiales BAA ; rend 1 si le message d'échec est venu */
+{
+    int echec = 0;
+    commence(); met("score", milliers / 10 << 4 | milliers % 10); met("vies", 1); met("touche_j", 1);
+    met("sa_n", 9);
+    for (int i = 0; i < 3000 && o("sa_n"); i++) images(1, 0);
+    CHECK_EQ(o("sa_n"), 0); images(20, 0); images(4, DROITE); images(8, 0);
+    for (int k = 0; k < 3; k++) { images(4, TIR); images(8, 0); }
+    for (int i = 0; i < 1500; i++) { images(1, 0); echec |= rouge(); if (i > 60 && compte(4, 200, 235) > 1000 && !rouge()) break; }
+    images(60, 0);
+    return echec;
+}
+static int premier(void) { return m->ram[S("record")]; }
+
+static void disquette(char **v)
+{
+    const char *d = "build/essai.imd", *roms[] = {NULL, "../Phosquale-tourmente/roms/sqmon_2r1.bin", "../Phosquale/roms/sqmon_2r1.bin"};
+    int origine = 0;
+    for (int k = 0; k < 3 && !failures; k++) {
+        if (k && (origine || access(roms[k], R_OK))) continue;
+        origine |= k; CHECK(copie_fichier(v[5], d));
+
+        /* disquette neuve : tableau du programme ; un score s'écrit ; il revient après extinction */
+        allume(roms[k], d); CHECK_EQ(premier(), 0); CHECK_EQ(m->ram[S("record") + 1], 0x10); CHECK(!m->fdc.disk[0]->dirty);
+        CHECK_EQ(finit(12), 0); CHECK_EQ(premier(), 0x12); CHECK(m->fdc.disk[0]->dirty);
+        uint8_t tableau[30]; memcpy(tableau, m->ram + S("record"), 30); CHECK(!memcmp(tableau + 3, "BAA", 3));
+        CHECK(!memcmp(scores()->data + 12, tableau, 30)); CHECK(squale_eject(m, 0));
+        CHECK_EQ(system("build/disque controler build/essai.imd > /dev/null"), 0);
+        allume(roms[k], d); CHECK(!memcmp(m->ram + S("record"), tableau, 30));
+
+        /* un score trop faible n'écrit rien */
+        commence(); met("vies", 1); met("touche_j", 1); images(900, 0); CHECK(!m->fdc.disk[0]->dirty);
+
+        /* protégée, retirée, ou remplacée par une autre : message, rien d'écrit, et le jeu continue */
+        CHECK(au_titre(3000)); images(60, 0); m->fdc.disk[0]->protect = true;
+        CHECK_EQ(finit(13), 1); CHECK(!m->fdc.disk[0]->dirty); CHECK_EQ(premier(), 0x13); m->fdc.disk[0]->protect = false;
+        memcpy(entree("SQGALAGADAT"), "AUTRE   DAT", 11); CHECK_EQ(finit(14), 1); CHECK(!m->fdc.disk[0]->dirty);
+        memcpy(entree("AUTRE   DAT"), "SQGALAGADAT", 11); scores()->data[4] = 'X'; CHECK_EQ(finit(15), 1); CHECK(!m->fdc.disk[0]->dirty);
+        scores()->data[4] = 'S';
+        disk_t *ote = m->fdc.disk[0]; m->fdc.disk[0] = NULL;
+        if (!k) { CHECK_EQ(finit(16), 1); m->fdc.disk[0] = ote; }
+        else {                                              /* le moniteur d'origine attend la disquette, puis le score s'écrit */
+            finit(16); CHECK(m->cpu.pc >= 0xF000); m->fdc.disk[0] = ote; CHECK(au_titre(3000)); images(60, 0); CHECK_EQ(scores()->data[12], 0x16);
+        }
+        CHECK_EQ(finit(17), 0); CHECK_EQ(scores()->data[12], 0x17);
+
+        /* tableau abîmé : ignoré ; secteur illisible : ignoré, puis récrit */
+        scores()->data[13] ^= 1; CHECK(squale_eject(m, 0)); allume(roms[k], d); CHECK_EQ(premier(), 0); CHECK_EQ(m->ram[S("record") + 1], 0x10);
+        scores()->bad = true; m->fdc.disk[0]->dirty = true; CHECK(squale_eject(m, 0)); allume(roms[k], d); CHECK_EQ(premier(), 0);
+        CHECK_EQ(finit(18), 0); CHECK(!scores()->bad); CHECK_EQ(scores()->data[12], 0x18);
+        printf("disquette, moniteur %s : essayé\n", k ? "d'origine" : "libre");
+    }
+    if (!origine) puts("disquette, moniteur d'origine : absent, pas essayé");
+    /* depuis SQDOS, sur une copie de sa disquette, en double densité */
+    const char *dos[] = {"../Phosquale-tourmente/build/dos/systeme.imd", "../Phosquale/build/dos/systeme.imd"};
+    int q = access(dos[0], R_OK) ? 1 : 0;
+    if (access(dos[q], R_OK)) puts("disquette, SQDOS : absent, pas essayé");
+    else {
+        CHECK(copie_fichier(dos[q], d));
+        CHECK_EQ(system("build/disque ajouter build/essai.imd -b build/SQGALAGA.CMD SQGALAGA.CMD && build/disque ajouter build/essai.imd -b build/vierge.dat SQGALAGA.DAT"), 0);
+        squale_free(m); memset(m, 0, sizeof *m); squale_init(m); squale_open_rom(m); CHECK(squale_load_disk(m, 0, d)); squale_reset(m);
+        images(1000, 0); squale_type(m, "\n"); for (int i = 0; i < 400; i++) { type_tick(m); squale_frame(m); m->audio_len = 0; }
+        squale_type(m, "SQGALAGA\n"); for (int i = 0; i < 400; i++) { type_tick(m); squale_frame(m); m->audio_len = 0; }
+        CHECK(au_titre(6000)); images(60, 0); CHECK_EQ(finit(21), 0); CHECK_EQ(scores()->data[12], 0x21); CHECK(squale_eject(m, 0));
+        CHECK_EQ(system("build/disque controler build/essai.imd > /dev/null"), 0); puts("disquette, SQDOS : essayé");
+    }
+    /* par la cartouche, rien ne touche à la disquette présente */
+    squale_free(m); memset(m, 0, sizeof *m); squale_init(m); squale_open_rom(m); CHECK(copie_fichier(v[5], d)); CHECK(squale_load_disk(m, 0, d)); demarre(v[1]);
+    CHECK_EQ(finit(19), 0); CHECK_EQ(premier(), 0x19); CHECK(!m->fdc.disk[0]->dirty);
+}
+
+/* ---------- cas limites, que les autres parties n'atteignent pas ---------- */
+static int ici(unsigned a) { return m->ram[a] == '9' && m->ram[a + 1] == '9'; }
+static void limites(char **v)
+{
+    demarre(v[1]); commence(); for (int i = 0; i < 60; i++) { dieu(); images(1, 0); } depart_ici();
+
+    /* un papillon qu'on n'abat pas finit son piqué et revient à sa place ; une abeille et un boss aussi */
+    static const int qui[3] = {5, 20, 0};
+    for (int k = 0; k < 3; k++) {
+        repart(); int q = qui[k], bas = 255, i = 0; met("jx", 200); plonge(q, 60, 180);
+        for (; i < 1200 && (i < 10 || env(q)[0] != 2); i++) { dieu(); images(1, 0); if (env(q)[0] == 3 && env(q)[3] < bas) bas = env(q)[3]; }
+        CHECK_EQ(env(q)[0], 2); CHECK_EQ(env(q)[2], env(q)[6]); CHECK_EQ(env(q)[3], env(q)[7]); CHECK(bas <= 110); CHECK_EQ(o("vies"), 3);
+    }
+
+    /* personne en place : aucun décollage, rien ne casse */
+    repart(); for (int i = 0; i < NENN; i++) if (i != 5) env(i)[0] = 0;
+    plonge(5, 60, 200); met("vivants", 1); met("delai", 1); met("delai_g", 1); images(3, 0); int n = 0; for (int i = 0; i < NENN; i++) n += env(i)[0] != 0;
+    CHECK_EQ(n, 1); CHECK_EQ(env(5)[0], 3);
+
+    /* double : un tir déjà en vol, un seul autre part */
+    repart(); met("doublef", 1); m->ram[S("tir_t")] = 10; m->ram[S("tir_t") + 1] = 60; int tires = m->ram[S("tires") + 1];
+    images(2, TIR); CHECK_EQ(m->ram[S("tires") + 1], tires + 1); CHECK(m->ram[S("tir_t") + 3]);
+
+    /* trois éclats en cours : un quatrième ennemi meurt sans éclat, et compte */
+    repart(); int s0 = score(), vivants = o("vivants"); vise(20); m->ram[S("tir_t") + 1] -= 12;
+    for (int i = 0; i < 3; i++) { uint8_t *e = m->ram + S("ecl_t") + 3 * i; e[0] = 100; e[1] = (uint8_t)(60 + 20 * i); e[2] = 9; }
+    images(3, 0); CHECK_EQ(o("vivants"), vivants - 1); CHECK_EQ(score(), s0 + 50);
+
+    /* lettre après Z : A ; plus de 9999 tirs : 9999 */
+    repart(); score_a(0x09, 0, 0); m->ram[S("tires")] = 0x30; m->ram[S("buts")] = 0x30; met("vies", 1); met("touche_j", 1); met("sa_n", 9);
+    for (int i = 0; i < 2000 && o("sa_n"); i++) images(1, 0);
+    CHECK_EQ(o("sa_n"), 0); images(20, 0); images(2, GAUCHE); images(12, 0); CHECK_EQ(m->ram[S("record") + 3], 'Z'); images(2, DROITE); images(12, 0); CHECK_EQ(m->ram[S("record") + 3], 'A');
+
+    /* stage très avancé : l'affichage plafonne à 99 ; après le dernier numéro, on y reste */
+    static const int fronts[3][2] = {{119, 120}, {255, 255}, {254, 255}};                 /* le 255e, compté depuis zéro, est un défi */
+    for (int k = 0; k < 3; k++) {
+        repart(); met("front", fronts[k][0]); for (int i = 0; i < NENN; i++) env(i)[0] = 0;
+        met("vivants", 0); for (int i = 0; i < 900 && o("vivants") == 0; i++) images(1, 0);
+        CHECK_EQ(o("front"), fronts[k][1]); images(400, 0); CHECK(ici(S("t_stage") + 6)); CHECK(ici(S("t_drp"))); CHECK_EQ(o("vies"), 3);
+        for (int i = 0; i < 300; i++) { met("touche_j", 0); met("delai", 1 + i % 2); images(1, 0); CHECK(m->cpu.pc >= 0xC100 && m->cpu.pc < S("fin")); }
+    }
+    /* un défi, à ce stade : la plus forte prime de vague */
+    repart(); met("front", 253); for (int i = 0; i < NENN; i++) env(i)[0] = 0;
+    met("vivants", 0); for (int i = 0; i < 900 && o("nenn") != 40; i++) images(1, 0);
+    CHECK_EQ(o("nenn"), 40); score_a(0, 0, 0); memset(m->ram + S("vague"), 1, 5); int vu = 0;
+    for (int i = 0; i < 900 && !vu; i++) { images(1, 0); for (int k = 0; k < 40; k++) if (env(k)[0] == 5 && env(k)[3] > 80 && env(k)[3] < 200) { vise(k); images(4, 0); vu = score() > 0; break; } }
+    CHECK_EQ(score(), 3100);
+}
+
 int main(int c, char **v)
 {
     if (c < 5) return 2;
@@ -453,6 +610,8 @@ int main(int c, char **v)
     else if (!strcmp(v[4], "ambiance")) ambiance(v);
     else if (!strcmp(v[4], "joueur")) joueur(v);
     else if (!strcmp(v[4], "cassette")) cassette(v);
+    else if (!strcmp(v[4], "limites")) limites(v);
+    else if (!strcmp(v[4], "disquette") && c > 5) disquette(v);
     else return 2;
     squale_free(m); free(m);
     return done(v[4]);

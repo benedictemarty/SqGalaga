@@ -1,4 +1,5 @@
 build/
+disquettes/
 *.mkv
 # tenus en local uniquement
 CHANGELOG.md

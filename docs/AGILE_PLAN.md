@@ -102,13 +102,13 @@ Construction sans avertissement, `make tests` réussi, documentation et journal 
 |---|---|
 | Un sifflement descendant par piqué, plus long et plus fort, au lieu de la sirène répétée | fait ; à juger à l'oreille |
 
-## Sprint 9, version 0.9.0 : disquette et tests finaux
+## Sprint 9, version 0.9.0 : disquette et tests finaux (2026-12-30) : terminé
 
 | Histoire | État |
 |---|---|
-| US-09 Version sur disquette | à faire |
-| US-37 Record et TOP 5 sauvegardés sur disquette | à faire |
-| US-38 Tests complets sur émulateur : toutes les mécaniques | à faire |
+| US-09 Version sur disquette | fait : démarre seule, ou depuis SQDOS |
+| US-37 Record et TOP 5 sauvegardés sur disquette | fait |
+| US-38 Tests complets sur émulateur : toutes les mécaniques | fait : suites `limites` et `disquette`, couverture mesurée |
 
 ## Sprint 10, version 1.0.0 : vrai Squale
 

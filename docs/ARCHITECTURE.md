@@ -4,7 +4,8 @@
 |---|---|
 | `src/tourmente.asm` | le jeu : programme en C100, données en 4000 |
 | `src/tourmente.txt` | les dessins, convertis en traits par l'outil `sprites` de Phosquale |
-| `tests/test_tourmente.c` | six parties indépendantes : règles et écran, capture et double, défis et scores, étoiles et sons, joueur automatique et cadence, cassette |
+| `src/disquette.asm` | le même programme en fichier de disquette, `SQGALAGA.CMD` |
+| `tests/test_tourmente.c` | huit parties indépendantes : règles et écran, capture et double, défis et scores, étoiles et sons, joueur automatique et cadence, cassette, cas limites, disquette |
 
 L'EF9365 n'a ni sprite ni double image : tout est tracé en traits, dans les 17 472 cycles d'une image.
 
@@ -15,18 +16,19 @@ L'EF9365 n'a ni sprite ni double image : tout est tracé en traits, dans les 17 
 
 - Un ennemi ou un éclat s'efface d'un seul pavé noir de 16 × 12 (`bloc_e`), trois fois plus vite que trait par trait. Il peut trouer un voisin, que le retracé tournant rebouche.
 
-Cadence mesurée dans l'émulateur avec un joueur automatique : 232 images manquées pour 3 293 pas de jeu, soit 7 %, dix ennemis en vol au plus. Presque toutes tombent pendant les arrivées. Pendant les défis : 188 pour 2 393, soit 8 %. Les tests refusent 10 %.
+Cadence mesurée dans l'émulateur avec un joueur automatique : 230 images manquées pour 3 293 pas de jeu, soit 7 %, dix ennemis en vol au plus. Presque toutes tombent pendant les arrivées. Pendant les défis : 188 pour 2 393, soit 8 %. Les tests refusent 10 %.
 
 ## Mémoire
 
 | Adresses | Contenu |
 |---|---|
-| 0000-030E | variables, en page 0 pour l'adressage court ; mises à zéro au lancement |
-| 4000-4CBE | dessins, textes, trajectoires, musique (30 Ko possibles, jusqu'à BDFF) |
+| 0000-0311 | variables, en page 0 pour l'adressage court ; mises à zéro au lancement |
+| 0400-05FF | disquette : secteur du répertoire, secteur des scores |
+| 4000-4CEE | dessins, textes, trajectoires, musique (30 Ko possibles, jusqu'à BDFF) |
 | sous BF00 | la pile |
-| C100-D7BE | le programme ; il reste 2 113 octets avant DFFF |
+| C100-D901 | le programme ; il reste 1 790 octets avant DFFF |
 
-Sur cartouche, les deux morceaux se suivent : `depart.inc` copie le premier, `debut` le second. La cassette les range elle-même et commence à `jeu`.
+Sur cartouche, les deux morceaux se suivent : `depart.inc` copie le premier, `debut` le second. La cassette les range elle-même et commence à `jeu`. La disquette charge le programme en 1000, le recopie en C100 et commence à `jeu_d`.
 
 ## Ennemis
 
@@ -51,6 +53,14 @@ Quand `front` modulo 4 vaut 2, `nenn` passe de 32 à 40 et toutes les boucles su
 `tires` et `buts` comptent les tirs sur seize bits. `rapport` calcule la précision après avoir ramené les deux nombres sous 512 : l'erreur reste sous un point. `record` est le tableau : cinq fois le score sur trois octets, puis trois initiales. `classe` y range le score et lance la saisie.
 
 Le titre alterne deux feuilles, une ligne effacée ou écrite par image (`feuille`) : la musique ne ralentit pas.
+
+## Scores sur disquette
+
+`SQGALAGA.DAT` est un fichier FLEX d'un secteur : lien et numéro (4 octets), marque `SQGTOP1 `, le tableau `record` (30 octets), une somme. `charge` le lit au lancement ; `sauve` l'écrit après les initiales, puis le relit. Seule l'entrée `jeu_d` met `surdisk` : par cartouche ou cassette, la disquette n'est jamais touchée.
+
+- Le fichier est cherché par son nom avant chaque écriture (`dis_ou`), et sa marque est vérifiée : une autre disquette ne peut pas être abîmée.
+- Un secteur illisible, après une coupure par exemple, est ignoré au lancement et récrit à la sauvegarde suivante.
+- Les lectures et écritures passent par le moniteur (SWI 11, 14, 15, 16), avec celui d'origine comme avec le libre. Sans disquette, le libre abandonne après trois secondes ; celui d'origine attend.
 
 ## Étoiles
 

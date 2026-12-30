@@ -4,7 +4,7 @@ Clone de Galaga pour le Squale d'Apollo 7 (6809, 1984). Détruisez les escadrill
 
 ![Un boss lance son rayon ; le double fighter pendant un défi](docs/ecrans.png)
 
-**Version 0.8.1.** Essayé dans l'émulateur Phosquale, **jamais sur un vrai Squale**.
+**Version 0.9.0.** Essayé dans l'émulateur Phosquale, **jamais sur un vrai Squale**.
 
 ⚠️ Avertissement : ce programme est un programme généré par Claude Code sous la supervision d'un être humain : il a été utilisé pour améliorer, développer, rendre compatible ou traduire ce logiciel.
 
@@ -13,10 +13,11 @@ Clone de Galaga pour le Squale d'Apollo 7 (6809, 1984). Détruisez les escadrill
 Il faut `gcc`, `make` et le dossier [Phosquale](https://github.com/benedictemarty/Phosquale), construit, à côté de celui-ci (sinon `make PHOSQUALE=chemin`). Un clone nommé `Phosquale-tourmente` au même endroit est pris en premier.
 
 ```bash
-make                # build/tourmente.rom (cartouche) et build/tourmente.wav (cassette)
+make                # build/tourmente.rom (cartouche), .wav (cassette) et .imd (disquette)
 make run            # par la cartouche
 make run-cassette   # par la cassette
-make -j6 tests
+make run-disquette  # par la disquette, qui garde les scores
+make -j8 tests
 ```
 
 ## Jouer
@@ -43,7 +44,15 @@ Un boss vaut 800 ou 1600 points si une ou deux de ses escortes plongent encore a
 - Un choc ou une bombe coûte une vie. La partie finit sans vie.
 - Front dissipé : stage suivant.
 - À la fin : tirs, tirs au but et précision. Un des cinq meilleurs scores ? Gauche et droite choisissent vos trois initiales, espace les valide.
-- Le tableau des scores est perdu à l'extinction.
+- Le tableau des scores est gardé sur la disquette. Par cartouche ou cassette, il est perdu à l'extinction.
+
+## Disquette
+
+`make run-disquette` joue avec `disquettes/sqgalaga.imd`. Elle est refaite quand le jeu change, en reprenant ses scores ; `make clean` n'y touche pas. L'émulateur l'enregistre quand on le quitte.
+
+La disquette démarre seule. Depuis SQDOS, copier `SQGALAGA.CMD` et `SQGALAGA.DAT` sur la disquette du système, puis taper `SQGALAGA`.
+
+Après vos initiales, « SCORES NON GARDES » veut dire : disquette protégée, absente, ou sans `SQGALAGA.DAT` ; le jeu continue. Avec le moniteur d'origine et le lecteur vide, il reste sur « SAUVEGARDE » jusqu'à ce qu'on remette la disquette.
 
 ## Documentation
 

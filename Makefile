@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: EUPL-1.2
-# make | make run | make run-cassette | make -j6 tests | make clean
+# make | make run | make run-cassette | make run-disquette | make -j8 tests | make clean
 # la copie réservée à Tourmente si elle existe, sinon le dossier habituel
 PHOSQUALE ?= $(firstword $(wildcard ../Phosquale-tourmente) ../Phosquale)
 CC ?= cc
@@ -11,8 +11,8 @@ COEUR := systeme machine bootrom cpu/m6809 video/ef9365 audio/ay8910 io/pia6821 
 COEURO := $(COEUR:%=$(B)/phosquale/%.o) $(B)/phosquale/moniteur.o
 LIBS := $(B)/depart.inc $(B)/sprites.inc $(B)/outils.inc
 
-.PHONY: all run run-cassette tests test_regles test_capture test_defis test_ambiance test_joueur test_cassette clean
-all: $(B)/tourmente.rom $(B)/tourmente.wav
+.PHONY: all run run-cassette run-disquette tests test_regles test_capture test_defis test_ambiance test_joueur test_cassette test_limites test_disquette clean
+all: $(B)/tourmente.rom $(B)/tourmente.wav $(B)/tourmente.imd
 $(B)/%.inc: $(PHOSQUALE)/exemples/%.inc
 	@mkdir -p $(B)
 	cp $< $@
@@ -37,10 +37,37 @@ $(B)/tourmente.rom: src/tourmente.asm $(B)/tourmente.inc $(LIBS) $(B)/asmram
 $(B)/tourmente.wav: $(B)/tourmente.rom $(B)/cassette
 	$(B)/cassette creer $@ -l $$(awk '$$1 == "jeu" { print $$2 }' $(B)/tourmente.sym) $(B)/donnees.bin@4000 $(B)/programme.bin@C100
 
+# la disquette démarre seule ; SQGALAGA.CMD se lance aussi depuis un DOS ; SQGALAGA.DAT garde les scores
+$(B)/disque: $(PHOSQUALE)/tools/disque.c
+	@mkdir -p $(B)
+	$(CC) -O2 -w -o $@ $<
+$(B)/amorce.bin: $(PHOSQUALE)/dos/amorce.asm $(PHOSQUALE)/dos/equ.inc $(B)/asmram
+	$(B)/asmram $< $@ -r C100 C1FF -z amorce C100 C1FF
+$(B)/SQGALAGA.CMD: src/disquette.asm $(B)/tourmente.rom
+	awk '$$1 == "jeu_d" { print "lance EQU $$" $$2 }' $(B)/tourmente.sym > $(B)/disquette.equ
+	for n in programme donnees; do od -An -v -tx1 $(B)/$$n.bin | sed 's/ \(..\)/,$$\1/g; s/^,/        FCB /' > $(B)/$$n.fcb; done
+	$(B)/asmram $< $@ -l 1000 -z programme 1000 3FFF -z données 4000 BDFF
+$(B)/vierge.dat:
+	@mkdir -p $(B)
+	{ printf 'SQGTOP1 '; head -c 244 /dev/zero; } > $@
+disquette = $(B)/disque creer $(1) -n SQGALAGA -v 1 -s && $(B)/disque ajouter $(1) -b $(B)/SQGALAGA.CMD SQGALAGA.CMD && \
+	$(B)/disque ajouter $(1) -b $(2) SQGALAGA.DAT && $(B)/disque amorce $(1) $(B)/amorce.bin SQGALAGA.CMD && $(B)/disque controler $(1)
+$(B)/tourmente.imd: $(B)/SQGALAGA.CMD $(B)/vierge.dat $(B)/amorce.bin $(B)/disque
+	$(call disquette,$@,$(B)/vierge.dat)
+# la disquette de l'utilisateur : refaite quand le jeu change, en reprenant ses scores
+disquettes/sqgalaga.imd: $(B)/tourmente.imd
+	@mkdir -p disquettes
+	cp $(B)/vierge.dat $(B)/scores.dat
+	if [ -f $@ ]; then $(B)/disque extraire $@ SQGALAGA.DAT $(B)/scores.dat; fi
+	$(call disquette,$(B)/nouvelle.imd,$(B)/scores.dat)
+	mv $(B)/nouvelle.imd $@
+
 run: $(B)/tourmente.rom
 	$(PHOSQUALE)/phosquale --rom libre -c $< $(ARGS)
 run-cassette: $(B)/tourmente.wav
 	$(PHOSQUALE)/phosquale --rom libre -t $< --turbo-tape --type-keys e $(ARGS)
+run-disquette: disquettes/sqgalaga.imd
+	$(PHOSQUALE)/phosquale --rom libre --disk $< $(ARGS)
 
 $(PHOSQUALE)/build/moniteur.c:
 	$(MAKE) -C $(PHOSQUALE) build/moniteur.c
@@ -52,10 +79,10 @@ $(B)/phosquale/%.o: $(PHOSQUALE)/src/%.c
 	$(CC) $(CFLAGS) -c -o $@ $<
 $(B)/test_tourmente: tests/test_tourmente.c $(COEURO)
 	$(CC) $(CFLAGS) -I$(PHOSQUALE)/tests -o $@ $^ -lm -lpthread
-# six parties indépendantes : make -j6 tests les lance ensemble
-tests: test_regles test_capture test_defis test_ambiance test_joueur test_cassette
-test_regles test_capture test_defis test_ambiance test_joueur test_cassette: test_%: $(B)/test_tourmente $(B)/tourmente.rom $(B)/tourmente.wav
-	$< $(B)/tourmente.rom $(B)/tourmente.sym $(B)/tourmente.wav $*
+# huit parties indépendantes : make -j8 tests les lance ensemble
+tests: test_regles test_capture test_defis test_ambiance test_joueur test_cassette test_limites test_disquette
+test_regles test_capture test_defis test_ambiance test_joueur test_cassette test_limites test_disquette: test_%: $(B)/test_tourmente $(B)/tourmente.rom $(B)/tourmente.wav $(B)/tourmente.imd
+	$< $(B)/tourmente.rom $(B)/tourmente.sym $(B)/tourmente.wav $* $(B)/tourmente.imd
 clean:
 	rm -rf $(B)
 -include $(shell find $(B) -name '*.d' 2>/dev/null)
