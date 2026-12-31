@@ -4,8 +4,9 @@
 |---|---|
 | `src/tourmente.asm` | le jeu : programme en C100, données en 4000 |
 | `src/tourmente.txt` | les dessins, convertis en traits par l'outil `sprites` de Phosquale |
+| `src/titre.txt` | l'illustration du titre : 60 lignes de 128 points doublés, un chiffre par couleur |
 | `src/disquette.asm` | le même programme en fichier de disquette, `SQGALAGA.CMD` |
-| `tests/test_tourmente.c` | huit parties indépendantes : règles et écran, capture et double, défis et scores, étoiles et sons, joueur automatique et cadence, cassette, cas limites, disquette |
+| `tests/test_tourmente.c` | neuf parties indépendantes : règles et écran, capture et double, défis et scores, étoiles et sons, joueur automatique et cadence, cassette, cas limites, menu et touches, disquette |
 
 L'EF9365 n'a ni sprite ni double image : tout est tracé en traits, dans les 17 472 cycles d'une image.
 
@@ -16,17 +17,17 @@ L'EF9365 n'a ni sprite ni double image : tout est tracé en traits, dans les 17 
 
 - Un ennemi ou un éclat s'efface d'un seul pavé noir de 16 × 12 (`bloc_e`), trois fois plus vite que trait par trait. Il peut trouer un voisin, que le retracé tournant rebouche.
 
-Cadence mesurée dans l'émulateur avec un joueur automatique : 230 images manquées pour 3 293 pas de jeu, soit 7 %, dix ennemis en vol au plus. Presque toutes tombent pendant les arrivées. Pendant les défis : 188 pour 2 393, soit 8 %. Les tests refusent 10 %.
+Cadence mesurée dans l'émulateur avec un joueur automatique : 214 images manquées pour 3 362 pas de jeu, soit 6 %, neuf ennemis en vol au plus. Presque toutes tombent pendant les arrivées. Pendant les défis : 189 pour 2 393, soit 8 %. Les tests refusent 10 %.
 
 ## Mémoire
 
 | Adresses | Contenu |
 |---|---|
-| 0000-0311 | variables, en page 0 pour l'adressage court ; mises à zéro au lancement |
+| 0000-032B | variables, en page 0 pour l'adressage court ; mises à zéro au lancement |
 | 0400-05FF | disquette : secteur du répertoire, secteur des scores |
-| 4000-4CEE | dessins, textes, trajectoires, musique (30 Ko possibles, jusqu'à BDFF) |
+| 4000-553B | dessins, illustration du titre, textes, trajectoires, musique (30 Ko possibles, jusqu'à BDFF) |
 | sous BF00 | la pile |
-| C100-D901 | le programme ; il reste 1 790 octets avant DFFF |
+| C100-DC9C | le programme ; il reste 867 octets avant DFFF |
 
 Sur cartouche, les deux morceaux se suivent : `depart.inc` copie le premier, `debut` le second. La cassette les range elle-même et commence à `jeu`. La disquette charge le programme en 1000, le recopie en C100 et commence à `jeu_d`.
 
@@ -52,11 +53,17 @@ Quand `front` modulo 4 vaut 2, `nenn` passe de 32 à 40 et toutes les boucles su
 
 `tires` et `buts` comptent les tirs sur seize bits. `rapport` calcule la précision après avoir ramené les deux nombres sous 512 : l'erreur reste sous un point. `record` est le tableau : cinq fois le score sur trois octets, puis trois initiales. `classe` y range le score et lance la saisie.
 
-Le titre alterne deux feuilles, une ligne effacée ou écrite par image (`feuille`) : la musique ne ralentit pas.
+## Titre, menu et touches
+
+`page` dit quel écran attend le joueur : 1 menu, 2 scores, 3 mode d'emploi, 4 touches ; 0 pendant un tracé ou une partie. `navig` fait avancer d'une image et rend les touches qui viennent d'être enfoncées. `liste` affiche des lignes à choisir, décrites par une table (`l_menu`, `l_touche`) ; `monte` déplace le choix.
+
+- **Illustration** : l'outil `titre` de Phosquale range `src/titre.txt` en suites de points de même couleur, 1 726 octets. `illustre` en trace quatre lignes par image, pour ne pas ralentir la musique.
+- **Touches** : `tch` garde cinq touches de deux octets, la ligne à mettre dans CLAVA et le bit à lire dans CLAVB. `manie` et `commande` les lisent en jeu, `cherche` trouve celle qui est enfoncée, `nom` donne son nom d'après la table `clv_n`. Une touche déjà prise s'échange : deux actions n'ont jamais la même.
+- Les menus et les initiales lisent toujours les flèches, espace et la manette (`touches`) : aucun réglage ne peut bloquer le joueur.
 
 ## Scores sur disquette
 
-`SQGALAGA.DAT` est un fichier FLEX d'un secteur : lien et numéro (4 octets), marque `SQGTOP1 `, le tableau `record` (30 octets), une somme. `charge` le lit au lancement ; `sauve` l'écrit après les initiales, puis le relit. Seule l'entrée `jeu_d` met `surdisk` : par cartouche ou cassette, la disquette n'est jamais touchée.
+`SQGALAGA.DAT` est un fichier FLEX d'un secteur : lien et numéro (4 octets), marque `SQGTOP1 `, le tableau `record` (30 octets), une somme, les touches `tch` (10 octets), une somme. Un fichier de la version 0.9.0, sans touches, reste bon. `charge` le lit au lancement ; `sauve` l'écrit après les initiales, ou au retour du menu des touches si elles ont changé, puis le relit. Seule l'entrée `jeu_d` met `surdisk` : par cartouche ou cassette, la disquette n'est jamais touchée.
 
 - Le fichier est cherché par son nom avant chaque écriture (`dis_ou`), et sa marque est vérifiée : une autre disquette ne peut pas être abîmée.
 - Un secteur illisible, après une coupure par exemple, est ignoré au lancement et récrit à la sauvegarde suivante.

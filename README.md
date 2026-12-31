@@ -2,9 +2,11 @@
 
 Clone de Galaga pour le Squale d'Apollo 7 (6809, 1984). Détruisez les escadrilles ennemies.
 
+![Le menu du titre ; les touches, choisies par le joueur](docs/titre.png)
+
 ![Un boss lance son rayon ; le double fighter pendant un défi](docs/ecrans.png)
 
-**Version 0.9.0.** Essayé dans l'émulateur Phosquale, **jamais sur un vrai Squale**.
+**Version 0.10.0.** Essayé dans l'émulateur Phosquale, **jamais sur un vrai Squale**.
 
 ⚠️ Avertissement : ce programme est un programme généré par Claude Code sous la supervision d'un être humain : il a été utilisé pour améliorer, développer, rendre compatible ou traduire ce logiciel.
 
@@ -22,9 +24,13 @@ make -j8 tests
 
 ## Jouer
 
+Au titre, haut et bas choisissent, espace valide : jouer, touches, scores ou aide. Sans rien toucher pendant quinze secondes, les scores s'affichent.
+
 Flèches gauche et droite : bouger. Espace : tirer. La manette 1 marche aussi.
 
 **P** : pause, puis P reprend. **Échap** : pause aussi, puis Échap abandonne et revient au titre ; un bon score entre au tableau.
+
+**Changer les touches** : menu TOUCHES. Choisissez une ligne, validez, puis appuyez sur la nouvelle touche. Si elle servait déjà, les deux s'échangent. Les menus et la saisie des initiales gardent les flèches et espace. Sur disquette, vos touches sont gardées ; par cartouche ou cassette, elles reviennent à celles d'origine à l'extinction.
 
 | Ennemi | En place | En vol | Attaque |
 |---|---|---|---|
@@ -48,11 +54,11 @@ Un boss vaut 800 ou 1600 points si une ou deux de ses escortes plongent encore a
 
 ## Disquette
 
-`make run-disquette` joue avec `disquettes/sqgalaga.imd`. Elle est refaite quand le jeu change, en reprenant ses scores ; `make clean` n'y touche pas. L'émulateur l'enregistre quand on le quitte.
+`make run-disquette` joue avec `disquettes/sqgalaga.imd`. Elle est refaite quand le jeu change, en reprenant ses scores et ses touches ; `make clean` n'y touche pas. L'émulateur l'enregistre quand on le quitte.
 
 La disquette démarre seule. Depuis SQDOS, copier `SQGALAGA.CMD` et `SQGALAGA.DAT` sur la disquette du système, puis taper `SQGALAGA`.
 
-Après vos initiales, « SCORES NON GARDES » veut dire : disquette protégée, absente, ou sans `SQGALAGA.DAT` ; le jeu continue. Avec le moniteur d'origine et le lecteur vide, il reste sur « SAUVEGARDE » jusqu'à ce qu'on remette la disquette.
+« SCORES NON GARDES », après vos initiales, ou « TOUCHES NON GARDEES » veut dire : disquette protégée, absente, ou sans `SQGALAGA.DAT` ; le jeu continue. Avec le moniteur d'origine et le lecteur vide, il reste sur « SAUVEGARDE » jusqu'à ce qu'on remette la disquette.
 
 ## Documentation
 
@@ -60,4 +66,4 @@ Après vos initiales, « SCORES NON GARDES » veut dire : disquette protégée, 
 
 ## Licence
 
-EUPL-1.2, © bmarty. L'assembleur, les sous-programmes d'écran et le coeur d'émulation viennent de Phosquale ; ils sont lus dans son dossier.
+EUPL-1.2, © bmarty. L'illustration du titre a été dessinée par Gemini (Google), puis relevée point par point. L'assembleur, les sous-programmes d'écran et le coeur d'émulation viennent de Phosquale ; ils sont lus dans son dossier.

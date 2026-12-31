@@ -11,7 +11,7 @@ COEUR := systeme machine bootrom cpu/m6809 video/ef9365 audio/ay8910 io/pia6821 
 COEURO := $(COEUR:%=$(B)/phosquale/%.o) $(B)/phosquale/moniteur.o
 LIBS := $(B)/depart.inc $(B)/sprites.inc $(B)/outils.inc
 
-.PHONY: all run run-cassette run-disquette tests test_regles test_capture test_defis test_ambiance test_joueur test_cassette test_limites test_disquette clean
+.PHONY: all run run-cassette run-disquette tests test_regles test_capture test_defis test_ambiance test_joueur test_cassette test_limites test_menu test_disquette clean
 all: $(B)/tourmente.rom $(B)/tourmente.wav $(B)/tourmente.imd
 $(B)/%.inc: $(PHOSQUALE)/exemples/%.inc
 	@mkdir -p $(B)
@@ -27,9 +27,17 @@ $(B)/cassette: $(PHOSQUALE)/tools/cassette.c $(PHOSQUALE)/src/storage/tape.c
 	$(CC) $(CFLAGS) -o $@ $^ -lm
 $(B)/tourmente.inc: src/tourmente.txt $(B)/sprites
 	$(B)/sprites $< $@
+# l'illustration : 60 lignes de 128 points doublés, complétées en noir pour l'outil, qui attend un carré
+$(B)/titre: $(PHOSQUALE)/tools/titre.c
+	@mkdir -p $(B)
+	$(CC) -O2 -w -o $@ $<
+$(B)/titre.fcb: src/titre.txt $(B)/titre
+	awk '{ print } END { while (NR + n++ < 128) { s = sprintf("%128s", ""); gsub(/ /, "7", s); print s } }' $< > $(B)/titre.txt
+	$(B)/titre $(B)/titre.bin $(B)/titre.inc $(B)/titre.txt
+	od -An -v -tx1 $(B)/titre.bin | sed 's/ \(..\)/,$$\1/g; s/^,/        FCB /' > $@
 # deux morceaux : le programme en C100, les données en 4000 ; la cartouche les met bout à bout, la cassette les range elle-même
 adr = $$(( 0x$$(awk '$$1 == "$(1)" { print $$2 }' $(B)/tourmente.sym) ))
-$(B)/tourmente.rom: src/tourmente.asm $(B)/tourmente.inc $(LIBS) $(B)/asmram
+$(B)/tourmente.rom: src/tourmente.asm $(B)/tourmente.inc $(B)/titre.fcb $(LIBS) $(B)/asmram
 	$(B)/asmram $< $(B)/tourmente.bin -r 0 DFFF -z programme C100 DFFF -z données 4000 BDFF -s $(B)/tourmente.sym -L $(B)/tourmente.lst
 	tail -c +$$(( 0xC100 + 1 )) $(B)/tourmente.bin | head -c $$(( $(call adr,fin) - 0xC100 )) > $(B)/programme.bin
 	tail -c +$$(( 0x4000 + 1 )) $(B)/tourmente.bin | head -c $$(( $(call adr,loin_fin) - 0x4000 )) > $(B)/donnees.bin
@@ -79,9 +87,9 @@ $(B)/phosquale/%.o: $(PHOSQUALE)/src/%.c
 	$(CC) $(CFLAGS) -c -o $@ $<
 $(B)/test_tourmente: tests/test_tourmente.c $(COEURO)
 	$(CC) $(CFLAGS) -I$(PHOSQUALE)/tests -o $@ $^ -lm -lpthread
-# huit parties indépendantes : make -j8 tests les lance ensemble
-tests: test_regles test_capture test_defis test_ambiance test_joueur test_cassette test_limites test_disquette
-test_regles test_capture test_defis test_ambiance test_joueur test_cassette test_limites test_disquette: test_%: $(B)/test_tourmente $(B)/tourmente.rom $(B)/tourmente.wav $(B)/tourmente.imd
+# neuf parties indépendantes : make -j8 tests les lance ensemble
+tests: test_regles test_capture test_defis test_ambiance test_joueur test_cassette test_limites test_menu test_disquette
+test_regles test_capture test_defis test_ambiance test_joueur test_cassette test_limites test_menu test_disquette: test_%: $(B)/test_tourmente $(B)/tourmente.rom $(B)/tourmente.wav $(B)/tourmente.imd
 	$< $(B)/tourmente.rom $(B)/tourmente.sym $(B)/tourmente.wav $* $(B)/tourmente.imd
 clean:
 	rm -rf $(B)

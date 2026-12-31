@@ -110,7 +110,14 @@ Construction sans avertissement, `make tests` réussi, documentation et journal 
 | US-37 Record et TOP 5 sauvegardés sur disquette | fait |
 | US-38 Tests complets sur émulateur : toutes les mécaniques | fait : suites `limites` et `disquette`, couverture mesurée |
 
-## Sprint 10, version 1.0.0 : vrai Squale
+## Sprint 10, version 0.10.0 : titre et touches (2026-12-31) : terminé
+
+| Histoire | État |
+|---|---|
+| US-40 Un écran titre illustré, avec un menu : jouer, touches, scores, aide | fait ; illustration de Gemini, relevée point par point |
+| US-41 Je choisis mes touches : gauche, droite, tir, pause, abandon | fait ; gardées sur la disquette |
+
+## Sprint 11, version 1.0.0 : vrai Squale
 
 | Histoire | État |
 |---|---|

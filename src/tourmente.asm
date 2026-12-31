@@ -13,6 +13,7 @@ YRAY    EQU 100                 ; haut du boss qui lance son rayon
 TRAY    EQU 40                  ; durée du rayon, en pas de deux images
 DREP    EQU $0400               ; disquette : secteur du répertoire, puis secteur des scores
 DSEC    EQU $0500
+DTOU    EQU DSEC+4+8+NTOP*6+1    ; les touches, après le tableau et sa somme
 DPIQ    EQU 64                  ; durée du sifflement d'un piqué, en images
 LDBL    EQU 16                  ; écart entre les deux vaisseaux du double
 
@@ -63,8 +64,21 @@ buts    RMB 2
 nbv     RMB 2
 nesc    RMB 1
 tir_x   RMB 1
-page    RMB 1                   ; titre : 0 mode d'emploi, 1 meilleurs scores
-page_t  RMB 1
+page    RMB 1                   ; écran du titre qui attend : 1 menu, 2 scores, 3 mode d'emploi, 4 touches ; 0 : aucun
+voir    RMB 1                   ; non nul : le titre montre d'abord les scores
+att     RMB 2                   ; images depuis la dernière action
+tou_p   RMB 1                   ; touches tenues à l'image d'avant
+men_c   RMB 1
+lis_d   RMB 2                   ; liste affichée, ligne choisie, hauteur de la ligne écrite
+lis_c   RMB 1
+lis_y   RMB 1
+ill_x   RMB 1
+ill_n   RMB 1
+tch     RMB 10                  ; touches choisies : gauche, droite, tir, pause, abandon
+chg     RMB 1                   ; elles ont changé
+nom_k   RMB 1
+nom_c   RMB 2                   ; nom d'une lettre, fini par 0
+sau_m   RMB 2
 sa_p    RMB 2                   ; saisie : place dans le tableau, lettre, répétition
 sa_n    RMB 1
 sa_t    RMB 1
@@ -119,6 +133,7 @@ jeu_t   LDA ,X+
         STA ,Y+
         CMPY #record+NTOP*6
         BNE jeu_t
+        JSR tch_def
         JSR charge
         LDX #eto_y
         LDA #44
@@ -130,49 +145,64 @@ jeu_e   STA ,X+
         STA hasard
         JSR prepare
 
-; ---------- titre ----------
+; ---------- titre et menu ----------
 titre   JSR silence
-        JSR efface
+        JSR mus_deb
+        CLR men_c
+        TST voir                ; un score vient d'entrer au tableau : on le montre d'abord
+        LBNE scores
+menu    JSR neuf
         LDA #$33
         STA taille
-        LDA #CYAN
-        STA couleur
         LDX #t_titre
-        LDA #60
-        LDB #205
+        LDA #48
+        LDB #229
         JSR texte
+        JSR illustre
         LDA #$11
         STA taille
-        LDY #aide
-titre_t LDA ,Y+
-        BEQ titre_d
+        LDA #VERT
         STA couleur
-        LDD ,Y++
-        LDX ,Y++
+        LDX #t_choix
+        LDA #17
+        LDB #24
         JSR texte
-        BRA titre_t
-titre_d LDX #record
+        LDA #BLANC
+        STA couleur
+        LDX #t_r
+        LDA #84
+        LDB #8
+        JSR texte
+        LDX #record
         LDA #126
-        LDB #16
+        LDB #8
         JSR nombre
-        CLR page_t
-        JSR mus_deb
-titre_l JSR trame
-        JSR musique
-        JSR feuille
-        JSR touches
-        BITA #T_TIR
-        BNE titre_l
-titre_a JSR trame
-        JSR musique
-        JSR feuille
+        LDX #l_menu
+        LDA men_c
+        JSR liste
+        LDA #1
+        JSR pret
+men_l   JSR navig
         INC hasard
-        JSR touches
         BITA #T_TIR
-        BEQ titre_a
+        BNE men_v
+        JSR monte
+        LDD att
+        CMPD #750               ; quinze secondes sans rien : les scores
+        BNE men_l
+        LBRA scores
+men_v   LDA lis_c
+        STA men_c
+        BEQ partie
+        DECA
+        LBEQ config
+        DECA
+        LBEQ scores
+        LBRA aide
 
 ; ---------- partie ----------
-partie  CLR score
+partie  CLR page
+        CLR score
         CLR score+1
         CLR score+2
         CLR front
@@ -477,7 +507,7 @@ cla_p   LDD score
         LDA #'A
         STD 4,Y
         LDA #1                  ; le titre montrera d'abord le tableau
-        STA page
+        STA voir
 ; trois initiales : gauche et droite changent la lettre, tir la valide
         JSR efface
         LDA #$22
@@ -574,7 +604,7 @@ lettre  STA couleur
         RTS
 
 ; ---------- scores sur disquette ----------
-; Le fichier SQGALAGA.DAT tient en un secteur : lien et numéro (4 octets), dis_sig, le tableau, une somme.
+; Le fichier SQGALAGA.DAT tient en un secteur : lien et numéro (4 octets), dis_sig, le tableau, une somme, les touches, une somme.
 ; Appels du moniteur, A = piste, B = secteur, X = mémoire : SWI 14 lit, 15 écrit, 16 relit ; 11 change de densité. BEQ ensuite : réussi.
 
 ; au lancement : le tableau de la disquette, s'il est bon ; sinon celui du programme reste
@@ -595,11 +625,25 @@ cha_l   LDA ,X+
         STA ,U+
         CMPU #record+NTOP*6
         BNE cha_l
+        JSR som_c               ; les touches aussi, si elles y sont : un fichier d'avant 0.10.0 n'en a pas
+        CMPA ,X
+        BNE cha_r
+        LDX #DTOU
+        LDU #tch
+cha_t   LDA ,X+
+        STA ,U+
+        CMPU #tch+10
+        BNE cha_t
 cha_r   RTS
 
 ; après la saisie des initiales. Le fichier est cherché à chaque fois : la disquette a pu changer
-sauve   TST surdisk
+sauve   LDX #t_rate
+; au retour des touches, X = le message d'échec
+sauve_x STX sau_m
+        TST surdisk
         BEQ cha_r
+        LDA #$11
+        STA taille
         LDA #VERT
         STA couleur
         LDX #t_sauve
@@ -608,9 +652,9 @@ sauve   TST surdisk
         JSR texte
         JSR dis_ou
         BNE sau_e
-        BSR dis_lit
+        JSR dis_lit
         BNE sau_n               ; secteur abîmé, par une coupure par exemple : récrit
-        BSR dis_bon
+        JSR dis_bon
         BNE sau_e               ; le fichier d'un autre programme : on n'y touche pas
 sau_n   LDX #DSEC
         LDD #0
@@ -632,6 +676,14 @@ sau_c   LDA ,U+
         BNE sau_c
         BSR somme
         STA ,X
+        LDX #DTOU
+        LDU #tch
+sau_k   LDA ,U+
+        STA ,X+
+        CMPU #tch+10
+        BNE sau_k
+        BSR som_c
+        STA ,X
         LDD dis_ps
         LDX #DSEC
         SWI
@@ -639,10 +691,10 @@ sau_c   LDA ,U+
         BNE sau_e
         SWI
         FCB $16
-        BEQ cha_r
+        LBEQ cha_r
 sau_e   LDA #ROUGE
         STA couleur
-        LDX #t_rate
+        LDX sau_m
         LDA #68
         LDB #14
         JSR texte
@@ -658,6 +710,14 @@ somme   LDX #DSEC+4+8
 som_l   ADDA ,X+
         CMPX #DSEC+4+8+NTOP*6
         BNE som_l
+        RTS
+
+; la même pour les touches
+som_c   LDX #DTOU
+        LDA #$5A
+som_d   ADDA ,X+
+        CMPX #DTOU+10
+        BNE som_d
         RTS
 
 ; BEQ ensuite : DSEC porte bien la marque du jeu
@@ -726,72 +786,201 @@ ou_a    PULS X
 ou_n    LDA #1
         RTS
 
-; ---------- feuilles du titre ----------
-; à chaque image du titre : six lignes, effacées puis écrites une par une pour ne pas gêner la musique ; la feuille change toutes les 256 images
-feuille LDB page_t
-        INC page_t
-        BNE feu_1
-        LDA page
-        EORA #1
-        STA page
-feu_1   CMPB #12
-        BHS feu_r
-        LSRB
-        BCS feu_e
-        LDX #feu_y
-        ABX
-        JSR attente
-        CLR XH
-        LDA ,X
-        SUBA #2
-        STA YL
-        LDA #NOIR
-        STA REG1
-        LDA #$E4                ; quatre pavés de 56 x 16
-        STA CSIZE
-        LDA #16
-feu_p   JSR attente
-        CLR XH
-        STA XL
-        LDB #$0B
-        STB EF
-        ADDA #56
-        CMPA #240
-        BNE feu_p
-feu_r   RTS
-feu_e   LDX #feu_y
-        ABX
-        LDA ,X
-        STA nesc                ; ligne d'écran
-        TST page
-        BNE feu_s
-        LDA #6
-        MUL
-        LDX #feu_a
-        ABX
-        LDA ,X
-        STA couleur
-        PSHS X
-        LDA 1,X
-        LDB nesc
-        LDX 2,X
-        JSR texte
-        PULS X
-        LDX 4,X
-        BEQ feu_r
-        LDB nesc
-        ADDB #10
-        LDA #60
-        JMP sprite
-feu_s   TSTB
-        BNE feu_t
+; ---------- écrans du titre ----------
+; « page » dit lequel attend le joueur : 1 menu, 2 scores, 3 mode d'emploi, 4 touches ; 0 : tracé en cours, ou partie
+neuf    CLR page
         LDA #CYAN
         STA couleur
-        LDX #t_top
-        LDA #77
-        LDB nesc
+        JMP efface
+pret    STA page
+        LDA #$FF                ; les touches déjà tenues ne comptent pas
+        STA tou_p
+        LDD #0
+        STD att
+        RTS
+; une image de menu ; rend dans A les touches qui viennent d'être enfoncées : flèches, espace et manette, quels que soient les réglages
+navig   JSR trame
+        JSR musique
+        LDD att
+        ADDD #1
+        STD att
+        JSR touches
+        TFR A,B
+        COM tou_p
+        ANDA tou_p
+        STB tou_p
+        RTS
+
+; l'illustration, quatre lignes doubles par image pour ne pas gêner la musique. Suites de points : couleur, longueur - 1 ; 15 : elle est dans l'octet suivant
+illustre LDU #image+2
+        LDB #225
+ill_t   PSHS B,U
+        JSR trame
+        JSR musique
+        PULS B,U
+        LDA #4
+        STA reste
+ill_r   CLR ill_x
+ill_p   LDA ,U+
+        PSHS A
+        ANDA #15
+        CMPA #15
+        BNE ill_1
+        LDA ,U+
+ill_1   STA ill_n
+        PULS A
+        LSRA
+        LSRA
+        LSRA
+        LSRA
+        CMPA #7
+        BEQ ill_s
+        ORA #$40
+        BSR ill_l
+        DECB
+        BSR ill_l
+        INCB
+ill_s   LDA ill_x
+        ADDA ill_n
+        INCA
+        STA ill_x
+        BNE ill_p
+        SUBB #2
+        CMPU #image_f
+        BEQ ill_f
+        DEC reste
+        BNE ill_r
+        BRA ill_t
+ill_f   RTS
+ill_l   JSR attente
+        STA REG1
+        CLR XH
+        CLR DELTAY
+        PSHS A
+        LDA ill_x
+        STA XL
+        STB YL
+        LDA ill_n
+        STA DELTAX
+        LDA #$18
+        STA EF
+        PULS A,PC
+
+; liste à choisir : X = nombre de lignes, x, y de la première, écart, taille, puis les textes ; A = ligne choisie
+liste   STX lis_d
+        STA lis_c
+        LDB ,X
+lis_t   DECB
+        PSHS B
+        LDA #BLANC
+        BSR lis_1
+        PULS B
+        TSTB
+        BNE lis_t
+lis_j   LDB lis_c
+        LDA #JAUNE
+        BSR lis_1
+        LDA #JAUNE
+; la flèche devant la dernière ligne écrite, couleur A
+fleche  STA couleur
+        LDX #t_fle
+        LDU lis_d
+        LDA 1,U
+        SUBA #16
+        LDB lis_y
         JMP texte
-feu_t   LDA #BLANC
+; ligne B, couleur A
+lis_1   STA couleur
+        BSR lis_h
+        LDU lis_d
+        LDA 4,U
+        STA taille
+        ASLB
+        ADDB #5
+        LDX B,U
+        LDA 1,U
+        LDB lis_y
+        JMP texte
+; lis_y = hauteur de la ligne B ; garde B
+lis_h   PSHS B
+        LDX lis_d
+        LDA 3,X
+        MUL
+        NEGB
+        ADDB 2,X
+        STB lis_y
+        PULS B,PC
+; haut et bas, lus dans A, changent la ligne choisie, en boucle
+monte   LDX lis_d
+        LDB lis_c
+        BITA #T_HAUT
+        BNE mon_h
+        BITA #T_BAS
+        BEQ mon_r
+        INCB
+        CMPB ,X
+        BNE mon_c
+        CLRB
+        BRA mon_c
+mon_h   TSTB
+        BNE mon_1
+        LDB ,X
+mon_1   DECB
+mon_c   PSHS B
+        LDB lis_c
+        LDA #BLANC
+        BSR lis_1
+        LDA #NOIR
+        BSR fleche
+        PULS B
+        STB lis_c
+        BSR lis_j
+        LDD #0
+        STD att
+mon_r   RTS
+
+; meilleurs scores : retour au menu par tir, ou après dix secondes
+scores  JSR neuf
+        CLR voir
+        LDA #$22
+        STA taille
+        LDX #t_top
+        LDA #32
+        LDB #215
+        JSR texte
+        LDA #$11
+        STA taille
+        LDB #1
+sco_l   PSHS B
+        LDA #24
+        MUL
+        NEGB
+        ADDB #195
+        STB nesc
+        LDB ,S
+        BSR sco_1
+        PULS B
+        INCB
+        CMPB #NTOP+1
+        BNE sco_l
+        BSR retit
+        LDA #2
+        JSR pret
+sco_a   JSR navig
+        INC hasard
+        BITA #T_TIR
+        LBNE menu
+        LDD att
+        CMPD #500
+        BNE sco_a
+        LBRA menu
+retit   LDA #VERT
+        STA couleur
+        LDX #t_ret
+        LDA #83
+        LDB #24
+        JMP texte
+sco_1   LDA #BLANC
         CMPB #1
         BNE feu_b
         LDA #JAUNE
@@ -823,7 +1012,7 @@ feu_b   STA couleur
         BSR deux_c
         CLR ,U
         LDX #ligne
-        LDA #86
+        LDA #80
         LDB nesc
         JMP texte
 ; les deux chiffres de A vers U
@@ -849,6 +1038,268 @@ bcd_l   ADDA #1
         BNE bcd_l
 bcd_r   RTS
 
+; mode d'emploi : retour par tir
+aide    JSR neuf
+        LDA #$22
+        STA taille
+        LDX #t_aide
+        LDA #50
+        LDB #215
+        JSR texte
+        LDA #$11
+        STA taille
+        LDX #aid_t
+aid_l   LDA ,X
+        STA couleur
+        PSHS X
+        LDD 1,X
+        LDX 3,X
+        JSR texte
+        LDX ,S
+        LDB 2,X
+        LDX 5,X
+        BEQ aid_n
+        ADDB #10
+        LDA #60
+        JSR sprite
+aid_n   PULS X
+        LEAX 7,X
+        CMPX #aid_f
+        BNE aid_l
+        JSR retit
+        LDA #3
+        JSR pret
+aid_a   JSR navig
+        INC hasard
+        BITA #T_TIR
+        BEQ aid_a
+        LBRA menu
+
+; ---------- configuration des touches ----------
+; tch : cinq touches de deux octets, la ligne à mettre dans CLAVA et le bit à lire dans CLAVB
+config  JSR neuf
+        CLR chg
+        LDA #$22
+        STA taille
+        LDX #t_prime
+        LDA #86
+        LDB #215
+        JSR texte
+        LDA #$11
+        STA taille
+        LDA #VERT
+        STA couleur
+        LDX #t_con1
+        LDA #17
+        LDB #64
+        JSR texte
+        LDX #t_con2
+        LDA #38
+        LDB #50
+        JSR texte
+        LDX #l_touche
+        CLRA
+        JSR liste
+        LDA #BLANC
+        JSR noms
+        LDA #4
+        JSR pret
+con_l   JSR navig
+        BITA #T_TIR
+        BNE con_v
+        JSR monte
+        BRA con_l
+con_v   LDB lis_c
+        CMPB #5
+        BLO changer
+        BEQ con_d
+        TST chg                 ; retour : sur disquette, les touches sont gardées
+        LBEQ menu
+        CLR page
+        JSR silence
+        LDX #t_ratt
+        JSR sauve_x
+        LBRA menu
+con_d   LDA #NOIR
+        JSR noms
+        BSR tch_def
+        LDA #1
+        STA chg
+        LDA #BLANC
+        JSR noms
+        BRA con_l
+; les touches d'origine
+tch_def LDX #def_t
+        LDU #tch
+def_l   LDD ,X++
+        STD ,U++
+        CMPU #tch+10
+        BNE def_l
+        RTS
+; attend une touche pour la ligne choisie ; si elle servait ailleurs, les deux s'échangent. Tir de la manette : rien ne change
+changer LDB lis_c
+        LDA #NOIR
+        STA nom_k
+        JSR nom_1
+        LDA #ROUGE
+        BSR appuyez
+cha_1   JSR trame
+        JSR musique
+        BSR cherche
+        BNE cha_1
+        JSR touches
+        TSTA
+        BNE cha_1
+cha_2   JSR trame
+        JSR musique
+        BSR cherche
+        BNE cha_3
+        LDA #14
+        STA AYREG
+        LDA AYVAL
+        BMI cha_2
+        BRA cha_f
+cha_3   STD nbv
+        BSR nom
+        BEQ cha_2               ; place sans touche connue
+        LDA #NOIR
+        JSR noms
+        LDX #tch
+        LDB lis_c
+        ASLB
+        ABX
+        LDU ,X
+        LDY #tch
+cha_e   LDD ,Y
+        CMPD nbv
+        BNE cha_n
+        STU ,Y
+cha_n   LEAY 2,Y
+        CMPY #tch+10
+        BNE cha_e
+        LDD nbv
+        STD ,X
+        LDA #1
+        STA chg
+cha_f   LDA #NOIR
+        BSR appuyez
+        LDA #BLANC
+        BSR noms
+        LDA #$FF
+        STA tou_p
+        LBRA con_l
+appuyez STA couleur
+        LDB lis_c
+        JSR lis_h
+        LDX #t_appu
+        LDA #164
+        LDB lis_y
+        JMP texte
+
+; une touche enfoncée, en deux octets dans D ; BEQ ensuite : aucune
+cherche LDA #$FD
+che_l   STA CLAVA
+        LDB CLAVB
+        COMB
+        BNE che_t
+        ORCC #1
+        ROLA
+        BCS che_l
+        CLRB
+        RTS
+che_t   PSHS B
+        NEGB
+        ANDB ,S+                ; une seule, s'il y en a plusieurs
+        RTS
+
+; X = nom de la touche D ; BEQ ensuite : elle n'en a pas
+nom     LDX #clv_n-8
+        COMA
+nom_a   LEAX 8,X
+        LSRA
+        BCC nom_a
+        LEAX -1,X
+nom_b   LEAX 1,X
+        LSRB
+        BCC nom_b
+        LDB ,X
+        CMPB #9
+        BHS nom_s
+        TSTB
+        BEQ nom_r
+        DECB
+        LDA #7
+        MUL
+        LDX #clv_l
+        ABX
+        BRA nom_o
+nom_s   LDX #nom_c
+        STB ,X
+nom_o   LDA #1
+nom_r   RTS
+
+; les cinq noms, couleur A
+noms    STA nom_k
+        LDB #4
+nom_l   PSHS B
+        BSR nom_1
+        PULS B
+        DECB
+        BPL nom_l
+        RTS
+nom_1   JSR lis_h
+        ASLB
+        LDX #tch
+        ABX
+        LDD ,X
+        BSR nom
+        LDA nom_k
+        STA couleur
+        LDA #$21
+        STA taille
+        LDA #164
+        LDB lis_y
+        JMP texte
+
+; en jeu : gauche, droite et tir dans A, d'après les touches choisies ou la manette 1
+manie   CLRB
+        LDA tch
+        STA CLAVA
+        LDA CLAVB
+        COMA
+        ANDA tch+1
+        BEQ man_1
+        LDB #T_GAUCHE
+man_1   LDA tch+2
+        STA CLAVA
+        LDA CLAVB
+        COMA
+        ANDA tch+3
+        BEQ man_2
+        ORB #T_DROITE
+man_2   LDA tch+4
+        STA CLAVA
+        LDA CLAVB
+        COMA
+        ANDA tch+5
+        BEQ man_3
+        ORB #T_TIR
+man_3   LDA #14
+        STA AYREG
+        LDA AYVAL
+        COMA
+        BITA #2
+        BEQ man_4
+        ORB #T_GAUCHE
+man_4   BITA #1
+        BEQ man_5
+        ORB #T_DROITE
+man_5   TSTA
+        BPL man_6
+        ORB #T_TIR
+man_6   TFR B,A
+        RTS
+
 ; ---------- pause et abandon ----------
 pause   JSR silence
         LDA #JAUNE
@@ -871,26 +1322,40 @@ abandon BSR lache
         LBRA titre
 pau_m   STA couleur
         LDX #t_pause
-        LDA #17
+        LDA #4
         LDB #238
-        JMP texte
+        JSR texte
+        LDD tch+6
+        JSR nom
+        JSR ecris1
+        LDX #t_pau2
+        JSR ecris1
+        LDD tch+8
+        JSR nom
+        JSR ecris1
+        LDX #t_pau3
+        JMP ecris1
 lache   JSR trame
         BSR commande
         TSTA
         BNE lache
         RTS
-commande LDA #$BF
+; touches de pause (1) et d'abandon (2), dans A
+commande LDA tch+6
         STA CLAVA
         LDB CLAVB
         COMB
-        ANDB #1
-        LDA #$FD
+        ANDB tch+7
+        BEQ com_1
+        LDB #1
+com_1   LDA tch+8
         STA CLAVA
         LDA CLAVB
         COMA
-        ANDA #4
-        LSRA
-        PSHS B
+        ANDA tch+9
+        BEQ com_2
+        LDA #2
+com_2   PSHS B
         ORA ,S+
         RTS
 
@@ -1189,7 +1654,7 @@ point   JSR attente
 ; ---------- fighter ----------
 joueur  LDA touche_j
         LBNE jou_r
-        JSR touches
+        JSR manie
         STA appui
         LDB #YJOU
         BITA #T_GAUCHE
@@ -2728,30 +3193,87 @@ t_1     FCC "DETRUISEZ LES ESCADRILLES ENNEMIES",0
 t_a     FCC "ABEILLE  50  PLONGE DROIT",0
 t_p     FCC "PAPILLON 80  VOUS SUIT",0
 t_b     FCC "BOSS    150  DEUX TIRS",0
-t_k     FCC "FLECHES : BOUGER     ESPACE : TIRER",0
-t_j     FCC "P : PAUSE    ECHAP : ABANDONNER",0
-t_s     FCC "TIREZ POUR COMMENCER",0
 t_r     FCC "RECORD",0
-t_pause FCC "PAUSE   P : REPRENDRE   ECHAP : FINIR",0
+t_pause FCC "PAUSE  ",0
+t_pau2  FCC " : REPRENDRE  ",0
+t_pau3  FCC " : FINIR",0
 t_drp   FCC "00",0
-feu_y   FCB 180,141,121,101,80,62
-feu_a   FCB CYAN,20
+t_fle   FCC ">",0
+t_choix FCC "HAUT, BAS : CHOISIR  ESPACE : VALIDER",0
+t_ret   FCC "ESPACE : RETOUR",0
+t_aide  FCC "MODE D'EMPLOI",0
+t_jouer FCC "JOUER",0
+t_scos  FCC "SCORES",0
+t_aid   FCC "AIDE",0
+t_vol   FCC "ABATTUS EN VOL : POINTS DOUBLES",0
+t_cap1  FCC "UN BOSS PEUT CAPTURER VOTRE VAISSEAU",0
+t_cap2  FCC "ABATTEZ CE BOSS POUR LE REPRENDRE",0
+t_gau   FCC "GAUCHE",0
+t_dro   FCC "DROITE",0
+t_tir   FCC "TIR",0
+t_pau   FCC "PAUSE",0
+t_aba   FCC "ABANDON",0
+t_defa  FCC "PAR DEFAUT",0
+t_retr  FCC "RETOUR",0
+t_appu  FCC "APPUYEZ",0
+t_con1  FCC "HAUT, BAS : CHOISIR  ESPACE : CHANGER",0
+t_con2  FCC "LA MANETTE 1 MARCHE TOUJOURS",0
+t_ratt  FCC "TOUCHES NON GARDEES",0
+l_menu  FCB 4,92,86,14,$21
+        FDB t_jouer,t_prime,t_scos,t_aid
+l_touche FCB 7,36,186,16,$21
+        FDB t_gau,t_dro,t_tir,t_pau,t_aba,t_defa,t_retr
+; mode d'emploi : couleur, x, y, texte, dessin
+aid_t   FCB CYAN,26,186
         FDB t_1,0
-        FCB BLANC,80
+        FCB BLANC,80,158
         FDB t_a,abeille
-        FCB BLANC,80
+        FCB BLANC,80,138
         FDB t_p,papillon
-        FCB BLANC,80
+        FCB BLANC,80,118
         FDB t_b,boss
-        FCB VERT,26
-        FDB t_k,0
-        FCB VERT,29
-        FDB t_j,0
-aide    FCB JAUNE,68,32
-        FDB t_s
-        FCB BLANC,84,16
-        FDB t_r
+        FCB JAUNE,35,90
+        FDB t_vol,0
+        FCB BLANC,20,70
+        FDB t_cap1,0
+        FCB BLANC,29,56
+        FDB t_cap2,0
+aid_f
+def_t   FCB $7F,$20,$7F,$40,$EF,$10,$BF,$01,$FD,$04
+; la matrice du clavier : pour chaque ligne de CLAVA, huit touches dans l'ordre des bits de CLAVB. 0 : rien ; de 1 à 8 : un nom de clv_l
+clv_n   FCB 0,0,0,0,0,0,0,0
+        FCB 0,$41,1,$31,0,0,0,0
+        FCC "EZ32XSQW"
+        FCC "TR54VFDC"
+        FCC "YU67"
+        FCB 2
+        FCC "HGB"
+        FCC "IO98,KJN"
+        FCC "P"
+        FCB 3,0
+        FCC ":.LM/"
+        FCB 4,$3B,5,$2D,0,6,7,8
+clv_l   FCC "ECHAP"
+        FCB 0,0
+        FCC "ESPACE"
         FCB 0
+        FCC "EFF"
+        FCB 0,0,0,0
+        FCC "HAUT"
+        FCB 0,0,0
+        FCC "ENTREE"
+        FCB 0
+        FCC "GAUCHE"
+        FCB 0
+        FCC "DROITE"
+        FCB 0
+        FCC "BAS"
+        FCB 0,0,0,0
+
+; l'illustration du titre, dessinée par Gemini (Google) puis relevée point par point
+image
+        INCLUDE "../build/titre.fcb"
+image_f
 
 ; efface un ennemi ou un éclat d'un seul pavé de 16 x 12, trois fois plus vite que trait par trait
 bloc_e  FCB $47
