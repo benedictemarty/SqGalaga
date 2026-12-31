@@ -64,7 +64,12 @@ buts    RMB 2
 nbv     RMB 2
 nesc    RMB 1
 tir_x   RMB 1
-page    RMB 1                   ; écran du titre qui attend : 1 menu, 2 scores, 3 mode d'emploi, 4 touches ; 0 : aucun
+page    RMB 1                   ; écran du titre qui attend : 1 menu, 2 scores, 3 mode d'emploi, 4 touches, 5 titre, 6 crédits ; 0 : aucun
+auto    RMB 1                   ; non nul : personne n'a rien demandé, les écrans s'enchaînent
+demo_f  RMB 1                   ; non nul : démonstration
+dem_x   RMB 1
+dem_d   RMB 1
+dem_e   RMB 1
 voir    RMB 1                   ; non nul : le titre montre d'abord les scores
 att     RMB 2                   ; images depuis la dernière action
 tou_p   RMB 1                   ; touches tenues à l'image d'avant
@@ -145,38 +150,77 @@ jeu_e   STA ,X+
         STA hasard
         JSR prepare
 
-; ---------- titre et menu ----------
+; ---------- titre, menu, démonstration ----------
+; sans joueur, tout s'enchaîne : titre, crédits, scores, démonstration ; une touche mène au menu
 titre   JSR silence
         JSR mus_deb
         CLR men_c
+        LDA #1
+        STA auto
         TST voir                ; un score vient d'entrer au tableau : on le montre d'abord
         LBNE scores
-menu    JSR neuf
-        LDA #$33
+        JSR neuf
+        BSR enseigne
+        JSR illustre
+        LDA #$11
+        STA taille
+        LDA #BLANC
+        STA couleur
+        LDX #t_r
+        LDA #84
+        LDB #24
+        JSR texte
+        LDX #record
+        LDA #126
+        LDB #24
+        JSR nombre
+        LDA #$21
+        STA taille
+        LDA #5
+        JSR pret
+tit_l   JSR navig
+        INC hasard
+        BITA #T_TIR
+        BNE menu
+        LDA att+1
+        ANDA #31
+        BNE tit_1
+        LDA #JAUNE              ; l'invitation clignote
+        LDB att+1
+        BITB #32
+        BNE tit_c
+        LDA #NOIR
+tit_c   STA couleur
+        LDX #t_invit
+        LDA #20
+        LDB #62
+        JSR texte
+tit_1   LDD att
+        CMPD #600
+        BNE tit_l
+        LBRA credits
+enseigne LDA #$33
         STA taille
         LDX #t_titre
         LDA #48
         LDB #229
-        JSR texte
-        JSR illustre
+        JMP texte
+menu    JSR neuf
+        BSR enseigne
+        LDY #men_d              ; une escadrille sous le titre
+men_e   LDD ,Y++
+        LDX ,Y++
+        JSR sprite
+        CMPY #men_df
+        BNE men_e
         LDA #$11
         STA taille
         LDA #VERT
         STA couleur
         LDX #t_choix
         LDA #17
-        LDB #24
+        LDB #16
         JSR texte
-        LDA #BLANC
-        STA couleur
-        LDX #t_r
-        LDA #84
-        LDB #8
-        JSR texte
-        LDX #record
-        LDA #126
-        LDB #8
-        JSR nombre
         LDX #l_menu
         LDA men_c
         JSR liste
@@ -187,21 +231,52 @@ men_l   JSR navig
         BITA #T_TIR
         BNE men_v
         JSR monte
+        LDA #1
+        STA auto
         LDD att
-        CMPD #750               ; quinze secondes sans rien : les scores
+        CMPD #750               ; quinze secondes sans rien
         BNE men_l
-        LBRA scores
-men_v   LDA lis_c
+        LBRA credits
+men_v   CLR auto                ; un écran demandé reste affiché
+        LDA lis_c
         STA men_c
         BEQ partie
         DECA
         LBEQ config
         DECA
         LBEQ scores
-        LBRA aide
+        DECA
+        LBEQ aide
+        LBRA credits
+
+; la démonstration : une partie que « pilote » joue, trois vies ou quarante-cinq secondes
+demo    JSR partie_0
+        LDA #1
+        STA demo_f
+        LDD #0
+        STD att
+        BRA nouveau
+; une touche pendant la démonstration : BNE ensuite
+veut    TST demo_f
+        BEQ veu_r
+        JSR cherche
+        BNE veu_r
+        LDA #14
+        STA AYREG
+        LDA AYVAL
+        COMA
+        ANDA #$8F
+veu_r   RTS
+dem_f   JSR silence
+        JSR mus_deb
+        CLR men_c
+        LBRA menu
 
 ; ---------- partie ----------
-partie  CLR page
+partie  BSR partie_0
+        BRA nouveau
+partie_0 CLR page
+        CLR demo_f
         CLR score
         CLR score+1
         CLR score+2
@@ -215,10 +290,22 @@ partie  CLR page
         CLR buts+1
         LDA #3
         STA vies
+        RTS
 
 nouveau JSR forme
+        TST demo_f
+        BNE reprend
         JSR annonce
 reprend JSR decor
+        TST demo_f
+        BEQ rep_1
+        LDA #JAUNE
+        STA couleur
+        LDX #t_demo
+        LDA #29
+        LDB #238
+        JSR texte
+rep_1
         LDA #$2A
         TFR A,B
         LDA #7
@@ -236,9 +323,20 @@ boucle  JSR trame
         JSR attaque
         JSR affiche
         JSR bruits
-        JSR commande
+        TST demo_f
+        BEQ bou_1
+        JSR veut
+        LBNE dem_f
+        LDD att
+        ADDD #1
+        STD att
+        CMPD #2250
+        LBEQ titre
+        BRA bou_2
+bou_1   JSR commande
         TSTA
         LBNE pause
+bou_2
         LDA touche_j
         LBNE blesse
         LDA vivants
@@ -350,7 +448,9 @@ blesse0
 blesse1 JSR trame
         PSHS B
         JSR bruits
+        JSR veut
         PULS B
+        LBNE dem_f
         DECB
         BNE blesse1
         DEC vies
@@ -358,7 +458,9 @@ blesse1 JSR trame
         JSR rappel
         LBRA reprend
 
-perdu   JSR silence
+perdu   TST demo_f
+        LBNE titre
+        JSR silence
         JSR efface
         LDA #$22
         STA taille
@@ -787,7 +889,7 @@ ou_n    LDA #1
         RTS
 
 ; ---------- écrans du titre ----------
-; « page » dit lequel attend le joueur : 1 menu, 2 scores, 3 mode d'emploi, 4 touches ; 0 : tracé en cours, ou partie
+; « page » dit lequel attend le joueur : 1 menu, 2 scores, 3 mode d'emploi, 4 touches, 5 titre, 6 crédits ; 0 : tracé en cours, ou partie
 neuf    CLR page
         LDA #CYAN
         STA couleur
@@ -965,15 +1067,22 @@ sco_l   PSHS B
         BNE sco_l
         BSR retit
         LDA #2
-        JSR pret
-sco_a   JSR navig
+        BSR attends
+        LBNE menu
+        LBRA demo
+; écran A affiché : attend tir (BNE ensuite) ou, si tout s'enchaîne, dix secondes (BEQ)
+attends JSR pret
+ate_l   JSR navig
         INC hasard
         BITA #T_TIR
-        LBNE menu
+        BNE ate_r
+        TST auto
+        BEQ ate_l
         LDD att
         CMPD #500
-        BNE sco_a
-        LBRA menu
+        BNE ate_l
+        CLRA
+ate_r   RTS
 retit   LDA #VERT
         STA couleur
         LDX #t_ret
@@ -1038,17 +1147,32 @@ bcd_l   ADDA #1
         BNE bcd_l
 bcd_r   RTS
 
-; mode d'emploi : retour par tir
+; mode d'emploi, crédits
 aide    JSR neuf
-        LDA #$22
-        STA taille
         LDX #t_aide
         LDA #50
+        LDY #aid_t
+        BSR feuille
+        LDA #3
+        JSR attends
+        LBRA menu
+credits JSR neuf
+        LDX #t_cred
+        LDA #86
+        LDY #cre_t
+        BSR feuille
+        LDA #6
+        JSR attends
+        LBNE menu
+        LBRA scores
+; titre X à la colonne A, puis les lignes de la table Y, finie par une couleur nulle
+feuille LDB #$22
+        STB taille
         LDB #215
         JSR texte
         LDA #$11
         STA taille
-        LDX #aid_t
+        TFR Y,X
 aid_l   LDA ,X
         STA couleur
         PSHS X
@@ -1064,16 +1188,9 @@ aid_l   LDA ,X
         JSR sprite
 aid_n   PULS X
         LEAX 7,X
-        CMPX #aid_f
+        TST ,X
         BNE aid_l
-        JSR retit
-        LDA #3
-        JSR pret
-aid_a   JSR navig
-        INC hasard
-        BITA #T_TIR
-        BEQ aid_a
-        LBRA menu
+        JMP retit
 
 ; ---------- configuration des touches ----------
 ; tch : cinq touches de deux octets, la ligne à mettre dans CLAVA et le bit à lire dans CLAVB
@@ -1261,8 +1378,86 @@ nom_1   JSR lis_h
         LDB lis_y
         JMP texte
 
+; la démonstration : mêmes réponses que « manie ». Fuir une bombe ou un ennemi proche, sinon viser le plus proche en largeur ; tirer toujours
+pilote  LDA jx
+        ADDA #8
+        STA dem_x
+        LDX #gou_t
+pil_b   LDB 1,X
+        BEQ pil_n
+        CMPB #100
+        BHI pil_n
+        LDA ,X
+        SUBA dem_x
+        ADDA #13
+        CMPA #26
+        BHS pil_n
+        SUBA #13
+        BRA pil_f
+pil_n   LEAX 2,X
+        CMPX #gou_t+NGOU*2
+        BNE pil_b
+        LDA tic                 ; les ennemis, une image sur quatre
+        ANDA #3
+        BNE pil_r
+        CLR dem_d
+        LDA #255
+        STA dem_e
+        LDX #ennemis
+pil_l   LDA ,X
+        CMPA #2
+        BLO pil_s
+        BEQ pil_v
+        LDB E_Y,X
+        CMPB #95
+        BHI pil_v
+        LDA E_X,X
+        ADDA #8
+        SUBA dem_x
+        ADDA #28
+        CMPA #56
+        BHS pil_v
+        SUBA #28
+        BRA pil_f
+pil_v   LDA E_X,X
+        ADDA #8
+        LDB #T_DROITE
+        SUBA dem_x
+        BHS pil_1
+        NEGA
+        LDB #T_GAUCHE
+pil_1   CMPA dem_e
+        BHS pil_s
+        STA dem_e
+        CMPA #3
+        BHI pil_2
+        CLRB
+pil_2   STB dem_d
+pil_s   LEAX E_L,X
+        CMPX #ennemis+NENN*E_L
+        BNE pil_l
+pil_r   LDA dem_d
+        ORA #T_TIR
+        RTS
+; danger à A points : on s'en écarte, sauf contre un bord
+pil_f   LDB #T_GAUCHE
+        TSTA
+        BPL pil_3
+        LDB #T_DROITE
+pil_3   LDA jx
+        CMPA #8
+        BHS pil_4
+        LDB #T_DROITE
+pil_4   CMPA #230
+        BLO pil_5
+        LDB #T_GAUCHE
+pil_5   STB dem_d
+        BRA pil_r
+
 ; en jeu : gauche, droite et tir dans A, d'après les touches choisies ou la manette 1
-manie   CLRB
+manie   TST demo_f
+        LBNE pilote
+        CLRB
         LDA tch
         STA CLAVA
         LDA CLAVB
@@ -3219,8 +3414,50 @@ t_appu  FCC "APPUYEZ",0
 t_con1  FCC "HAUT, BAS : CHOISIR  ESPACE : CHANGER",0
 t_con2  FCC "LA MANETTE 1 MARCHE TOUJOURS",0
 t_ratt  FCC "TOUCHES NON GARDEES",0
-l_menu  FCB 4,92,86,14,$21
-        FDB t_jouer,t_prime,t_scos,t_aid
+l_menu  FCB 5,90,136,24,$22
+        FDB t_jouer,t_prime,t_scos,t_aid,t_cred
+men_d   FCB 56,190
+        FDB abeille
+        FCB 88,190
+        FDB papillon
+        FCB 120,190
+        FDB boss
+        FCB 152,190
+        FDB papillon
+        FCB 184,190
+        FDB abeille
+men_df
+t_cred  FCC "CREDITS",0
+t_invit FCC "APPUYEZ SUR ESPACE",0
+t_demo  FCC "DEMONSTRATION : APPUYEZ SUR ESPACE",0
+t_cr0   FCC "SQ GALAGA  VERSION 0.11.0",0
+t_cr1   FCC "PROGRAMME ET MUSIQUE",0
+t_cr2   FCC "BMARTY",0
+t_cr3   FCC "ILLUSTRATION DU TITRE",0
+t_cr4   FCC "GEMINI",0
+t_cr5   FCC "D'APRES GALAGA",0
+t_cr6   FCC "NAMCO, 1981",0
+t_cr7   FCC "POUR LE SQUALE D'APOLLO 7, 1984",0
+t_cr8   FCC "LICENCE EUPL-1.2",0
+cre_t   FCB CYAN,53,186
+        FDB t_cr0,0
+        FCB VERT,68,160
+        FDB t_cr1,0
+        FCB BLANC,110,148
+        FDB t_cr2,0
+        FCB VERT,65,126
+        FDB t_cr3,0
+        FCB BLANC,110,114
+        FDB t_cr4,0
+        FCB VERT,86,92
+        FDB t_cr5,0
+        FCB BLANC,95,80
+        FDB t_cr6,0
+        FCB JAUNE,35,58
+        FDB t_cr7,0
+        FCB BLANC,80,44
+        FDB t_cr8,0
+        FCB 0
 l_touche FCB 7,36,186,16,$21
         FDB t_gau,t_dro,t_tir,t_pau,t_aba,t_defa,t_retr
 ; mode d'emploi : couleur, x, y, texte, dessin
@@ -3238,7 +3475,7 @@ aid_t   FCB CYAN,26,186
         FDB t_cap1,0
         FCB BLANC,29,56
         FDB t_cap2,0
-aid_f
+        FCB 0
 def_t   FCB $7F,$20,$7F,$40,$EF,$10,$BF,$01,$FD,$04
 ; la matrice du clavier : pour chaque ligne de CLAVA, huit touches dans l'ordre des bits de CLAVB. 0 : rien ; de 1 à 8 : un nom de clv_l
 clv_n   FCB 0,0,0,0,0,0,0,0

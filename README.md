@@ -2,11 +2,11 @@
 
 Clone de Galaga pour le Squale d'Apollo 7 (6809, 1984). Détruisez les escadrilles ennemies.
 
-![Le menu du titre ; les touches, choisies par le joueur](docs/titre.png)
+![Le titre, le menu, les touches choisies par le joueur, la démonstration](docs/titre.png)
 
 ![Un boss lance son rayon ; le double fighter pendant un défi](docs/ecrans.png)
 
-**Version 0.10.0.** Essayé dans l'émulateur Phosquale, **jamais sur un vrai Squale**.
+**Version 0.11.0.** Essayé dans l'émulateur Phosquale, **jamais sur un vrai Squale**.
 
 ⚠️ Avertissement : ce programme est un programme généré par Claude Code sous la supervision d'un être humain : il a été utilisé pour améliorer, développer, rendre compatible ou traduire ce logiciel.
 
@@ -24,7 +24,9 @@ make -j8 tests
 
 ## Jouer
 
-Au titre, haut et bas choisissent, espace valide : jouer, touches, scores ou aide. Sans rien toucher pendant quinze secondes, les scores s'affichent.
+Espace passe du titre au menu : jouer, touches, scores, aide ou crédits. Haut et bas choisissent, espace valide.
+
+Sans joueur, tout s'enchaîne comme sur une borne : titre, crédits, scores, puis une démonstration où le jeu joue seul. Une touche ou la manette l'arrête et mène au menu. Ses points ne comptent pas.
 
 Flèches gauche et droite : bouger. Espace : tirer. La manette 1 marche aussi.
 

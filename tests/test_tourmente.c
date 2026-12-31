@@ -31,6 +31,11 @@ static void images_seules(int n) { while (n--) { squale_frame(m); m->audio_len =
 static void demarre(const char *cart) { squale_reset(m); CHECK(squale_load_cart(m, cart)); images(200, 0); }
 static void calme(void) { met("delai", 255); met("delai_g", 255); }
 static void dieu(void) { calme(); met("touche_j", 0); int g = S("gou_t"); for (int i = 0; i < 8; i++) m->ram[g+i] = 0; }
+static void esquive(void)                                    /* les bombes tombent et s'effacent comme en jeu, le fighter s'en écarte */
+{
+    calme();
+    for (int i = 0; i < 4; i++) { const uint8_t *g = m->ram + S("gou_t") + 2 * i; if (g[1] && g[1] < 70) met("jx", g[0] < 128 ? 200 : 3); }
+}
 static int tous_en_place(void) { for (int i = 0; i < NENN; i++) if (env(i)[0] != 2) return 0; return 1; }
 static bool au_menu(void)                                    /* du titre au menu, sur JOUER ; les scores, montrés d'abord, se quittent par tir */
 {
@@ -54,8 +59,8 @@ static void copie(const char *n) { CHECK(squale_screenshot(m, n)); }
 static void regles(char **v)
 {
     demarre(v[1]);
-    CHECK_EQ(o("page"), 1); CHECK(compte(4, 230, 254) > 200);                       /* le titre en cyan */
-    copie("build/titre.ppm");
+    CHECK_EQ(o("page"), 5); CHECK(compte(4, 230, 254) > 200);                       /* le titre en cyan */
+    CHECK(au_menu()); images(4, 0);
 
     /* musique : soixante-quatre croches de sept images, en boucle, trois voies justes */
     static const int accord[8][2] = {{1253, 836}, {836, 558}, {745, 497}, {939, 626}, {1253, 836}, {836, 558}, {939, 626}, {1253, 836}};
@@ -110,12 +115,12 @@ static void regles(char **v)
     CHECK(parti >= 0);
     if (parti >= 0) {
         uint8_t *e = env(parti); int haut = e[7], monte = 0, plonge = 0;
-        for (int i = 0; i < 500 && e[0] != 2; i++) { dieu(); images(1, 0); monte |= e[3] > haut; plonge |= e[3] < 110; }
+        for (int i = 0; i < 500 && e[0] != 2; i++) { esquive(); images(1, 0); monte |= e[3] > haut; plonge |= e[3] < 110; }
         CHECK(monte); CHECK(plonge); CHECK_EQ(e[0], 2);
     }
-    for (int i = 0; i < 500 && !tous_en_place(); i++) { dieu(); images(1, 0); }
-    for (int i = 0; i < 24; i++) { dieu(); images(1, 0); }
-    compte_front(front1); for (int c = 0; c < 7; c++) CHECK_EQ(front1[c], front0[c]);        /* ni trou, ni trace */
+    for (int i = 0; i < 500 && !tous_en_place(); i++) { esquive(); images(1, 0); }
+    for (int i = 0; i < 120; i++) { esquive(); images(1, 0); }
+    CHECK_EQ(o("vies"), 3); compte_front(front1); for (int c = 0; c < 7; c++) CHECK_EQ(front1[c], front0[c]);        /* ni trou, ni trace */
     calme();
 
     /* une bombe sur le fighter coûte une vie */
@@ -133,11 +138,11 @@ static void regles(char **v)
     images(200, 0); for (int i = 0; i < 2500 && !tous_en_place(); i++) { dieu(); images(1, 0); }
     m->ram[S("score") + 1] = 1;
     met("vies", 1); met("touche_j", 1); images(100, 0); copie("build/bilan.ppm"); images(300, 0);
-    CHECK_EQ(m->ram[S("record") + 1], 0x10); CHECK_EQ(o("page"), 1);
+    CHECK_EQ(m->ram[S("record") + 1], 0x10); CHECK_EQ(o("page"), 5);
 
     /* abandon : Échap deux fois */
     commence(); images(5, ECHAP); images(10, 0); images(5, ECHAP); images(60, 0);
-    CHECK_EQ(m->ram[S("record") + 1], 0x10); CHECK_EQ(o("page"), 1);
+    CHECK_EQ(m->ram[S("record") + 1], 0x10); CHECK_EQ(o("page"), 5);
     int n = o("mus_n"); images(20, 0); CHECK(o("mus_n") != n);
 }
 
@@ -248,7 +253,7 @@ static void defis(char **v)
     static const int fin[5] = {0x50, 0x10, 0x08, 0x06, 0x05};
     for (int i = 0; i < 5; i++) CHECK_EQ(m->ram[S("record") + 6 * i + 1], fin[i]);
     images(30, 0); commence(); m->ram[S("score") + 1] = 0x05; images(5, ECHAP); images(10, 0); images(5, ECHAP); images(60, 0);
-    CHECK_EQ(m->ram[S("record") + 25], 0x05); CHECK_EQ(o("page"), 1);           /* égalité : le premier arrivé reste */
+    CHECK_EQ(m->ram[S("record") + 25], 0x05); CHECK_EQ(o("page"), 5);           /* égalité : le premier arrivé reste */
 }
 
 static int captif(void) { return m->ram[S("capte")] << 8 | m->ram[S("capte") + 1]; }
@@ -428,7 +433,7 @@ static void joueur(char **v)
     printf("joueur automatique : %d points, %d images manquées pour %d pas de jeu, %d ennemis en vol au plus\n", score(), manquees, total, plus);
 }
 
-static bool au_titre_ici(int i) { return i % 50 == 0 && m->cpu.pc >= 0xC100 && m->cpu.pc < S("fin") && o("page") >= 1 && o("page") <= 2 && compte(4, 200, 254) > 200; }
+static bool au_titre_ici(int i) { return i % 50 == 0 && m->cpu.pc >= 0xC100 && m->cpu.pc < S("fin") && o("page") >= 1 && o("page") <= 6 && compte(4, 200, 254) > 200; }
 static void cassette(char **v)
 {
     /* cartouche, mémoire pleine de restes à l'allumage : la partie démarre quand même proprement */
@@ -450,7 +455,7 @@ enum { BAS = 1, PLUS = 2, OK_ = 4 };
 static void touche(int l, int b, int n) { key_set(m, l, b, true); images_seules(n); key_set(m, l, b, false); images_seules(4); }
 static void menu_t(int t) { if (t == BAS) touche(7, 7, 4); else if (t == PLUS) touche(0, 7, 4); else touche(4, 4, 4); }
 static bool page(int p) { for (int i = 0; i < 200 && o("page") != p; i++) images_seules(1); images_seules(2); return o("page") == p; }
-static void choisit(int k) { while (o("lis_c") != k) { int c = o("lis_c"); menu_t(BAS); CHECK(o("lis_c") != c); if (failures) return; } }
+static void choisit(int k) { while (o("lis_c") != k) { int c = o("lis_c"); menu_t(BAS); if (o("lis_c") == c) { CHECK(!"le choix bouge"); return; } } }
 static bool aux_touches(void) { if (!au_menu()) return false; choisit(1); menu_t(OK_); return page(4); }
 static void regle(int k, int l, int b) { choisit(k); menu_t(OK_); touche(l, b, 4); images_seules(4); }
 static bool vaut(int k, int l, int b) { return m->ram[S("tch") + 2 * k] == (uint8_t)~(1 << b) && m->ram[S("tch") + 2 * k + 1] == 1 << l; }
@@ -628,23 +633,52 @@ static void limites(char **v)
 
 static void menu(char **v)
 {
-    demarre(v[1]); CHECK_EQ(o("page"), 1); CHECK_EQ(o("lis_c"), 0); CHECK(tch_origine()); copie("build/menu.ppm");
+    demarre(v[1]); CHECK_EQ(o("page"), 5); CHECK(tch_origine()); while ((m->ram[S("att") + 1] & 63) != 40) images_seules(1);
+    CHECK(compte(1, 60, 80) > 200); copie("build/titre.ppm"); images_seules(32); CHECK_EQ(compte(1, 60, 80), 0);                    /* l'invitation clignote */
     /* l'illustration, point pour point */
     FILE *f = fopen("src/titre.txt", "r"); char l[200]; int faux = 0, lignes = 0;
     for (; f && fgets(l, sizeof l, f); lignes++) for (int x = 0; x < 256; x++) for (int k = 0; k < 2; k++) faux += (m->gdp.vram[(30 + 2 * lignes + k) << 8 | x] & 15) != l[x / 2] - '0';
     if (f) fclose(f);
     CHECK_EQ(lignes, 60); CHECK_EQ(faux, 0);
 
+    /* une touche mène au menu, qui n'a pas l'illustration */
+    menu_t(OK_); CHECK(page(1)); CHECK_EQ(o("lis_c"), 0); copie("build/menu.ppm");
+
     /* haut et bas font le tour ; une touche tenue ne compte qu'une fois ; une seule ligne en jaune */
-    int jaune = compte(1, 40, 100); for (int k = 1; k <= 4; k++) { menu_t(BAS); CHECK_EQ(o("lis_c"), k & 3); }
-    CHECK_EQ(compte(1, 40, 100), jaune); menu_t(PLUS); CHECK_EQ(o("lis_c"), 3); touche(7, 7, 60); CHECK_EQ(o("lis_c"), 0);
+    int jaune = compte(1, 136, 152); CHECK(jaune > 100); for (int k = 1; k <= 5; k++) { CHECK_EQ(compte(1, 136, 152) > 0, k == 1); menu_t(BAS); CHECK_EQ(o("lis_c"), k % 5); }
+    CHECK_EQ(compte(1, 136, 152), jaune); menu_t(PLUS); CHECK_EQ(o("lis_c"), 4); touche(7, 7, 60); CHECK_EQ(o("lis_c"), 0);
     m->joy[0] = JOY_DOWN; images_seules(4); m->joy[0] = 0; images_seules(4); CHECK_EQ(o("lis_c"), 1); m->joy[0] = JOY_UP; images_seules(4); m->joy[0] = 0; images_seules(4); CHECK_EQ(o("lis_c"), 0);
 
     /* scores et mode d'emploi, puis retour sur la même ligne ; la musique ne s'arrête pas */
     choisit(2); menu_t(OK_); CHECK(page(2)); copie("build/scores.ppm"); menu_t(OK_); CHECK(page(1)); CHECK_EQ(o("lis_c"), 2);
     choisit(3); menu_t(OK_); CHECK(page(3)); copie("build/aide.ppm"); int n = o("mus_n"); images_seules(20); CHECK(o("mus_n") != n); menu_t(OK_); CHECK(page(1)); CHECK_EQ(o("lis_c"), 3);
-    /* sans rien toucher : les scores, puis le menu */
-    images_seules(800); CHECK_EQ(o("page"), 2); images_seules(530); CHECK(page(1));
+    /* les crédits, avec le bon numéro de version ; demandés, ils restent */
+    choisit(4); menu_t(OK_); CHECK(page(6)); copie("build/credits.ppm"); images_seules(1200); CHECK_EQ(o("page"), 6); menu_t(OK_); CHECK(page(1)); CHECK_EQ(o("lis_c"), 4);
+    char ver[16] = ""; f = fopen("VERSION", "r"); if (f) { CHECK_EQ(fscanf(f, "%15s", ver), 1); fclose(f); }
+    CHECK(!strcmp((char *)m->ram + S("t_cr0") + 19, ver));
+
+    /* sans rien toucher : crédits, scores, démonstration, puis titre ; et du titre, la même suite */
+    images_seules(780); CHECK_EQ(o("page"), 6); images_seules(520); CHECK_EQ(o("page"), 2);
+    uint8_t rec[30]; memcpy(rec, m->ram + S("record"), 30);
+    int joues = 0, points = 0, vite = 9999, bouge = 0;
+    for (int d = 0; d < 4; d++) {
+        for (int i = 0; i < 2000 && !o("demo_f"); i++) images_seules(1);
+        CHECK(o("demo_f")); int n = 0, fin_s = 0, x0 = o("jx");
+        for (; n < 4000 && o("page") != 5; n++) { images_seules(1); if (score()) fin_s = score(); bouge |= o("jx") != x0; CHECK(m->cpu.pc >= 0xC100 && m->cpu.pc < S("fin")); if (n == 700 && !d) copie("build/demo.ppm"); if (failures) return; }
+        CHECK_EQ(o("page"), 5); joues++; points += fin_s; if (n < vite) vite = n;
+        printf("démonstration : %d images, %d points\n", n, fin_s); images_seules(1);
+        met("demo_f", 0);                                   /* pour voir la suivante commencer */
+    }
+    CHECK(bouge); CHECK(points > 4000); CHECK(vite > 700); CHECK(!memcmp(rec, m->ram + S("record"), 30));
+    /* une touche quelconque ou la manette arrête la démonstration, à tout moment ; puis une vraie partie se joue */
+    for (int d = 0; d < 6; d++) {
+        for (int i = 0; i < 3000 && !o("demo_f"); i++) images_seules(1);
+        CHECK(o("demo_f")); images_seules(20 + 230 * d); if (d == 4) { met("touche_j", 1); images_seules(12); }
+        if (d == 1) { m->joy[0] = JOY_FIRE; images_seules(4); m->joy[0] = 0; } else touche(1, 1 + d, 4);
+        CHECK(page(1)); CHECK_EQ(o("lis_c"), 0); if (d < 5) met("demo_f", 0);
+    }
+    commence(); CHECK_EQ(o("demo_f"), 0); CHECK_EQ(o("vies"), 3); CHECK_EQ(score(), 0); { int x1 = o("jx"); images(20, 0); CHECK_EQ(o("jx"), x1); }
+    images(5, ECHAP); images(10, 0); images(5, ECHAP); images(60, 0); CHECK(page(5));
 
     /* de nouvelles touches : Q, D, X, puis R et F ; elles marchent en jeu, les anciennes non, la manette toujours */
     CHECK(aux_touches()); copie("build/touches.ppm");
@@ -656,7 +690,7 @@ static void menu(char **v)
     calme(); touche(6, 2, 10); CHECK(o("jx") < x); x = o("jx"); touche(6, 3, 10); CHECK(o("jx") > x); touche(4, 2, 2); CHECK(m->ram[S("tir_t") + 1]); images(60, 0); calme();
     x = o("jx"); m->joy[0] = JOY_LEFT; images(5, 0); m->joy[0] = 0; CHECK(o("jx") < x);
     touche(1, 3, 4); images(10, 0); tic = o("tic"); images(20, 0); CHECK_EQ(o("tic"), tic); copie("build/pause2.ppm"); touche(1, 3, 4); images(10, 0); CHECK(o("tic") != tic); CHECK_EQ(compte(7, 238, 246), 256 * 8);
-    touche(5, 3, 4); images(5, 0); touche(5, 3, 4); CHECK(page(1)); CHECK(vaut(2, 4, 2));
+    touche(5, 3, 4); images(5, 0); touche(5, 3, 4); CHECK(page(5)); CHECK(vaut(2, 4, 2));
 
     /* prendre une touche déjà donnée : les deux s'échangent ; la même : rien ne change ; la barre d'espace se choisit sans rouvrir la ligne */
     CHECK(aux_touches()); regle(0, 6, 3); CHECK(vaut(0, 6, 3)); CHECK(vaut(1, 6, 2)); regle(0, 6, 3); CHECK(vaut(0, 6, 3)); CHECK(vaut(1, 6, 2));

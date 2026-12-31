@@ -117,7 +117,15 @@ Construction sans avertissement, `make tests` réussi, documentation et journal 
 | US-40 Un écran titre illustré, avec un menu : jouer, touches, scores, aide | fait ; illustration de Gemini, relevée point par point |
 | US-41 Je choisis mes touches : gauche, droite, tir, pause, abandon | fait ; gardées sur la disquette |
 
-## Sprint 11, version 1.0.0 : vrai Squale
+## Sprint 11, version 0.11.0 : déroulement d'une borne (2026-12-31) : terminé
+
+| Histoire | État |
+|---|---|
+| US-42 Le titre est un écran à part, sans menu ; le menu vient ensuite | fait |
+| US-43 Un écran de crédits | fait |
+| US-44 Sans joueur, le jeu fait sa démonstration | fait |
+
+## Sprint 12, version 1.0.0 : vrai Squale
 
 | Histoire | État |
 |---|---|

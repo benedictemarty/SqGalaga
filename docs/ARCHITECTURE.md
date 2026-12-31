@@ -17,17 +17,17 @@ L'EF9365 n'a ni sprite ni double image : tout est tracé en traits, dans les 17 
 
 - Un ennemi ou un éclat s'efface d'un seul pavé noir de 16 × 12 (`bloc_e`), trois fois plus vite que trait par trait. Il peut trouer un voisin, que le retracé tournant rebouche.
 
-Cadence mesurée dans l'émulateur avec un joueur automatique : 214 images manquées pour 3 362 pas de jeu, soit 6 %, neuf ennemis en vol au plus. Presque toutes tombent pendant les arrivées. Pendant les défis : 189 pour 2 393, soit 8 %. Les tests refusent 10 %.
+Cadence mesurée dans l'émulateur avec un joueur automatique : 197 images manquées pour 3 460 pas de jeu, soit 6 %, neuf ennemis en vol au plus. Presque toutes tombent pendant les arrivées. Pendant les défis : 192 pour 2 393, soit 8 %. Les tests refusent 10 %.
 
 ## Mémoire
 
 | Adresses | Contenu |
 |---|---|
-| 0000-032B | variables, en page 0 pour l'adressage court ; mises à zéro au lancement |
+| 0000-0330 | variables, en page 0 pour l'adressage court ; mises à zéro au lancement |
 | 0400-05FF | disquette : secteur du répertoire, secteur des scores |
-| 4000-553B | dessins, illustration du titre, textes, trajectoires, musique (30 Ko possibles, jusqu'à BDFF) |
+| 4000-566F | dessins, illustration du titre, textes, trajectoires, musique (30 Ko possibles, jusqu'à BDFF) |
 | sous BF00 | la pile |
-| C100-DC9C | le programme ; il reste 867 octets avant DFFF |
+| C100-DE2E | le programme ; il reste 465 octets avant DFFF |
 
 Sur cartouche, les deux morceaux se suivent : `depart.inc` copie le premier, `debut` le second. La cassette les range elle-même et commence à `jeu`. La disquette charge le programme en 1000, le recopie en C100 et commence à `jeu_d`.
 
@@ -55,8 +55,10 @@ Quand `front` modulo 4 vaut 2, `nenn` passe de 32 à 40 et toutes les boucles su
 
 ## Titre, menu et touches
 
-`page` dit quel écran attend le joueur : 1 menu, 2 scores, 3 mode d'emploi, 4 touches ; 0 pendant un tracé ou une partie. `navig` fait avancer d'une image et rend les touches qui viennent d'être enfoncées. `liste` affiche des lignes à choisir, décrites par une table (`l_menu`, `l_touche`) ; `monte` déplace le choix.
+`page` dit quel écran attend le joueur : 1 menu, 2 scores, 3 mode d'emploi, 4 touches, 5 titre, 6 crédits ; 0 pendant un tracé ou une partie. `navig` fait avancer d'une image et rend les touches qui viennent d'être enfoncées. `liste` affiche des lignes à choisir, décrites par une table (`l_menu`, `l_touche`) ; `monte` déplace le choix.
 
+- **Enchaînement** : tant que `auto` est mis, chaque écran passe au suivant : titre (12 s), crédits (10 s), scores (10 s), démonstration, puis titre. Le menu rejoint les crédits après 15 s. Un écran demandé au menu reste affiché.
+- **Démonstration** : une partie ordinaire avec `demo_f`. `pilote` répond à la place de `manie` : il fuit une bombe ou un ennemi proche, sinon se place sous l'ennemi le plus proche en largeur, et tire toujours. Elle finit après trois vies ou 2 250 tours de jeu, ou dès une touche (`veut`). Elle ne passe ni par le bilan, ni par le tableau.
 - **Illustration** : l'outil `titre` de Phosquale range `src/titre.txt` en suites de points de même couleur, 1 726 octets. `illustre` en trace quatre lignes par image, pour ne pas ralentir la musique.
 - **Touches** : `tch` garde cinq touches de deux octets, la ligne à mettre dans CLAVA et le bit à lire dans CLAVB. `manie` et `commande` les lisent en jeu, `cherche` trouve celle qui est enfoncée, `nom` donne son nom d'après la table `clv_n`. Une touche déjà prise s'échange : deux actions n'ont jamais la même.
 - Les menus et les initiales lisent toujours les flèches, espace et la manette (`touches`) : aucun réglage ne peut bloquer le joueur.
