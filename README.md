@@ -10,7 +10,7 @@ Clone de Galaga pour le Squale d'Apollo 7 (6809, 1984). Détruisez les escadrill
 
 ⚠️ Avertissement : ce programme est un programme généré par Claude Code sous la supervision d'un être humain : il a été utilisé pour améliorer, développer, rendre compatible ou traduire ce logiciel.
 
-Prêt à jouer, en cartouche, cassette et disquette : [fiche sur Prophet](https://prophet.3617.fr/app/galaga-squale).
+Jouer dans le navigateur : [version en ligne](https://prophet.3617.fr/squale/index.html?media=%2Ffiles%2Fgalaga-squale%2F3%2Fsqgalaga.rom). En cartouche, cassette et disquette : [catalogue Prophet](https://prophet.3617.fr/), paquet `galaga-squale`.
 
 ## Construire et lancer
 
