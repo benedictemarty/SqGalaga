@@ -1,0 +1,15 @@
+title: SQ Galaga (Squale)
+author: Bénédicte Marty
+platform: squale
+date: @DATE@
+version-number: @VERSION@
+description: >
+  Clone of the arcade game Galaga (Namco, 1981) for the Apollo 7 Squale, a
+  French computer of 1984. Thirty-two enemies fly in, dive and shoot; a boss
+  can capture your ship with its beam, win it back to fight with two. Bonus
+  stages, five best scores, music, demonstration, and keys of your choice.
+  Keyboard or joystick, one player, in French. The same game in three forms:
+  cartridge (.rom), tape (.wav, two minutes) and floppy disk (.imd), which
+  keeps scores and keys. Tested in the Phosquale emulator only, never on a
+  real Squale.
+tags: [jeu, arcade, galaga, squale, 6809, beta]

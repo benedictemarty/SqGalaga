@@ -124,6 +124,7 @@ Construction sans avertissement, `make tests` réussi, documentation et journal 
 | US-42 Le titre est un écran à part, sans menu ; le menu vient ensuite | fait |
 | US-43 Un écran de crédits | fait |
 | US-44 Sans joueur, le jeu fait sa démonstration | fait |
+| US-45 Un paquet pour le catalogue Prophet, fiche galaga-squale | fait |
 
 ## Sprint 12, version 1.0.0 : vrai Squale
 

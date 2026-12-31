@@ -11,7 +11,7 @@ COEUR := systeme machine bootrom cpu/m6809 video/ef9365 audio/ay8910 io/pia6821 
 COEURO := $(COEUR:%=$(B)/phosquale/%.o) $(B)/phosquale/moniteur.o
 LIBS := $(B)/depart.inc $(B)/sprites.inc $(B)/outils.inc
 
-.PHONY: all run run-cassette run-disquette tests test_regles test_capture test_defis test_ambiance test_joueur test_cassette test_limites test_menu test_disquette clean
+.PHONY: all run run-cassette run-disquette tests test_regles test_capture test_defis test_ambiance test_joueur test_cassette test_limites test_menu test_disquette dist test_paquet clean
 all: $(B)/tourmente.rom $(B)/tourmente.wav $(B)/tourmente.imd
 $(B)/%.inc: $(PHOSQUALE)/exemples/%.inc
 	@mkdir -p $(B)
@@ -91,6 +91,17 @@ $(B)/test_tourmente: tests/test_tourmente.c $(COEURO)
 tests: test_regles test_capture test_defis test_ambiance test_joueur test_cassette test_limites test_menu test_disquette
 test_regles test_capture test_defis test_ambiance test_joueur test_cassette test_limites test_menu test_disquette: test_%: $(B)/test_tourmente $(B)/tourmente.rom $(B)/tourmente.wav $(B)/tourmente.imd
 	$< $(B)/tourmente.rom $(B)/tourmente.sym $(B)/tourmente.wav $* $(B)/tourmente.imd
+# dossier pour le catalogue Prophet, build/paquet/galaga-squale, et sa jaquette
+VERSION := $(shell cat VERSION)
+D := $(B)/paquet/galaga-squale
+dist: all
+	rm -rf $(B)/paquet && mkdir -p $(D)
+	for e in rom wav imd; do cp $(B)/tourmente.$$e $(D)/sqgalaga.$$e; done
+	cp LICENSE $(D)/LICENSE.txt
+	for f in README.txt desc.yaml; do sed 's/@VERSION@/$(VERSION)/g;s/@DATE@/'$$(date +%F)'/' paquet/$$f > $(D)/$$f; done
+	python3 paquet/couverture.py $(D).png "SQ GALAGA" "Arcade shooter for the Squale" paquet/galaga.png paquet/squale.png 10 200
+test_paquet: dist
+	sh tests/test_paquet.sh $(PHOSQUALE)/phosquale $(D)
 clean:
 	rm -rf $(B)
 -include $(shell find $(B) -name '*.d' 2>/dev/null)

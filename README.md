@@ -20,6 +20,7 @@ make run            # par la cartouche
 make run-cassette   # par la cassette
 make run-disquette  # par la disquette, qui garde les scores
 make -j8 tests
+make test_paquet     # build/paquet : dossier et jaquette pour le catalogue Prophet, essayés
 ```
 
 ## Jouer

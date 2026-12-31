@@ -5,6 +5,7 @@
 | `src/tourmente.asm` | le jeu : programme en C100, données en 4000 |
 | `src/tourmente.txt` | les dessins, convertis en traits par l'outil `sprites` de Phosquale |
 | `src/titre.txt` | l'illustration du titre : 60 lignes de 128 points doublés, un chiffre par couleur |
+| `paquet/` | fiche, notice et jaquette du catalogue Prophet (`make dist`) |
 | `src/disquette.asm` | le même programme en fichier de disquette, `SQGALAGA.CMD` |
 | `tests/test_tourmente.c` | neuf parties indépendantes : règles et écran, capture et double, défis et scores, étoiles et sons, joueur automatique et cadence, cassette, cas limites, menu et touches, disquette |
 
