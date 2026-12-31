@@ -24,3 +24,4 @@ Galaga is a game by Namco (1981) and remains the property of its owners. This
 clone has its own code, drawings and music. Program by Benedicte Marty (2026).
 Title picture drawn by Gemini (Google), then copied dot by dot.
 Licence: EUPL 1.2 (LICENSE.txt).
+Sources: https://github.com/benedictemarty/SqGalaga
